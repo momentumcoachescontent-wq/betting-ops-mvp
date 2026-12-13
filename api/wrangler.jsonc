@@ -17,7 +17,7 @@
   "vars": {
     // Cloudflare Access: llénalos cuando crees la aplicación de Access.
     // Si quedan vacíos, el Worker solo exige el encabezado de Access (modo desarrollo).
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_TEAM_DOMAIN": "mas-alla-del-miedo-pages.cloudflareaccess.com",
+    "ACCESS_AUD": "625cd901283ea8c51f99475f32bbaeebca61822867b1cb4e884a8fe876537d89"
   }
 }
