@@ -166,11 +166,10 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
                 continue
             best_odds, best_book = max(cand)
             ext_p = mean(ext[(match_id, market, s)]) if ext[(match_id, market, s)] else None
-            comps = {"own": own[market][s] if own else None,
-                     "sharp": p_sharp[s] if p_sharp else None,
-                     "external": ext_p}
-            if all(v is None for v in comps.values()):
-                comps["external"] = consensus[s]     # último recurso: consenso de casas sin vig
+            # Sin Pinnacle, el consenso sin margen de las demás casas ocupa el lugar del mercado:
+            # nunca dejamos que el modelo propio decida solo.
+            market_p = p_sharp[s] if p_sharp else (consensus[s] if consensus else None)
+            comps = {"own": own[market][s] if own else None, "sharp": market_p, "external": ext_p}
             p_final = ensemble(comps, {"own": C.W_OWN, "sharp": C.W_SHARP, "external": C.W_EXTERNAL})
             ev = expected_value(p_final, best_odds)
             ref = p_sharp[s] if p_sharp else p_final
@@ -178,9 +177,9 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
                 ev=ev, odds=best_odds, n_books=len(complete),
                 divergence=abs(ref - consensus[s]) if consensus else 0.0,
                 hours_to_kickoff=hours, has_own_model=own is not None,
-                own_divergence=abs(own[market][s] - p_sharp[s]) if own and p_sharp else 0.0))
+                own_divergence=abs(own[market][s] - market_p) if own and market_p else 0.0))
             if p_sharp is None:
-                reasons.append("sin cuota sharp (Pinnacle) para comparar")
+                reasons.append("sin cuota sharp (Pinnacle): se usa el consenso de casas")
                 level = "HIGH"
             predictions.append({
                 "match_id": match_id, "market_type": market, "selection": s,
@@ -188,7 +187,9 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
                 "prob_external": round(p_sharp[s], 4) if p_sharp else (round(ext_p, 4) if ext_p else None),
                 "prob_final": round(p_final, 4), "best_bookmaker": best_book, "best_odds": best_odds,
                 "expected_value": round(ev, 4), "risk_level": level,
-                "kelly_stake_pct": round(kelly_fraction(p_final, best_odds, C.KELLY_FRACTION, C.KELLY_CAP), 4),
+                # Riesgo alto: no se sugiere stake (se puede simular, pero el motor no lo recomienda)
+                "kelly_stake_pct": 0.0 if level == "HIGH" else
+                    round(kelly_fraction(p_final, best_odds, C.KELLY_FRACTION, C.KELLY_CAP), 4),
                 "risk_reasons": reasons, "n_books": len(complete),
             })
     return predictions, sharp_signals, unmatched

@@ -38,7 +38,7 @@ football-data.co.uk ──► GitHub Actions ──► Neon Postgres (raspy-mud-
 4. **P_propia** = Poisson con fuerzas de ataque/defensa y vida media de 180 días (`historical_matches`).
 5. **P_final** = ensemble 15 % propia · 65 % sharp · 20 % otras fuentes externas; si falta una, su peso se reparte. El modelo propio empieza con poco peso hasta que un backtest demuestre que aporta, y se ignora para equipos con menos de 12 partidos.
 6. **EV** = P_final × mejor cuota − 1 (la mejor cuota solo entre casas no-sharp, filtrables con `BET_BOOKS`).
-7. **Stake** = ¼ Kelly, tope 2 % del bankroll (2 unidades).
+7. **Stake** = ¼ Kelly, tope 2 % del bankroll (2 unidades). Con riesgo ALTO el stake sugerido es 0.
 8. **Riesgo** por puntos: EV > 15 %, cuota alta, pocas casas, divergencia sharp/consenso, modelo propio vs. Pinnacle (índice de convergencia), > 72 h al inicio, sin modelo propio. Los motivos se guardan en `risk_reasons` y se ven al pasar el cursor.
 9. Apuestas cuyo partido ya empezó: cuota de cierre (misma casa, o Pinnacle) y CLV. Partidos `finished`: liquida won/lost y P&L; `postponed`: void.
 
