@@ -247,7 +247,16 @@ function updateSummary() {
   if (bankroll() && stake > bankroll() * 0.02) html += `<p class="meh">Ojo: es más del 2 % de tu fondo (${mxn.format(bankroll() * 0.02)}).</p>`;
   $("#bet-summary").innerHTML = html;
 }
+// "Simulador": práctica pura; usa la cuota mínima que conviene (ventaja de 3 %).
+function applySimulator() {
+  if (current && bf.bookmaker.value.trim().toLowerCase() === "simulador") {
+    bf.odds_taken.value = ((1 + MIN_EDGE) / current.prob_final).toFixed(2);
+  }
+}
+bf.bookmaker.addEventListener("input", applySimulator);
+bf.bookmaker.addEventListener("change", applySimulator);
 bf.addEventListener("input", updateSummary);
+bf.addEventListener("change", updateSummary);
 dlg.addEventListener("close", async () => {
   if (dlg.returnValue !== "ok" || !current) return;
   try {
