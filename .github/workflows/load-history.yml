@@ -1,5 +1,8 @@
 name: Cargar históricos (football-data.co.uk)
 on:
+  push:
+    branches: [main]
+    paths: ["engine/load_history.py", ".github/workflows/load-history.yml"]
   schedule:
     - cron: "0 10 * * 1"   # lunes 04:00 CDMX
   workflow_dispatch:
