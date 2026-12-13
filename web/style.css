@@ -45,3 +45,28 @@ dialog form { display: flex; flex-direction: column; gap: .6rem; }
 dialog h2 { margin: 0; font-size: 1rem; }
 menu { display: flex; justify-content: end; gap: .5rem; padding: 0; margin: .4rem 0 0; }
 form#filters button.secondary { background: var(--line); color: var(--text); font-weight: 500; }
+
+/* --- Vista simple --- */
+.sub { font-size: .7rem; color: var(--muted); font-weight: 400; }
+td.why { white-space: normal; min-width: 240px; max-width: 360px; font-size: .8rem; line-height: 1.3; }
+.verdict { display: inline-block; padding: .2rem .6rem; border-radius: 99px; font-weight: 700; font-size: .78rem; }
+.verdict.yes, .v-yes { color: var(--low); } .verdict.yes { background: #173d2f; }
+.verdict.maybe, .v-maybe { color: var(--med); } .verdict.maybe { background: #3d3317; }
+.verdict.no, .v-no { color: var(--high); } .verdict.no { background: #3d1a1f; }
+tr.r-no td { opacity: .65; }
+table .tech { display: none; }
+table.show-tech .tech { display: table-cell; }
+th[data-sort] { cursor: pointer; user-select: none; }
+th[data-sort]:hover { color: var(--text); }
+th.asc::after { content: " ▲"; } th.desc::after { content: " ▼"; }
+details.help { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .9rem; margin-bottom: .8rem; }
+details.help summary { cursor: pointer; font-weight: 600; }
+details.help ul { margin: .5rem 0 0; padding-left: 1.1rem; line-height: 1.5; color: var(--muted); }
+details.help b { color: var(--text); }
+.pick-desc { line-height: 1.5; }
+.hint { color: var(--muted); font-size: .7rem; }
+.summary { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .3rem .8rem; font-size: .85rem; }
+.summary p { margin: .45rem 0; }
+.summary .ok { color: var(--low); font-weight: 600; }
+.summary .meh { color: var(--med); }
+.summary .bad { color: var(--high); font-weight: 600; }

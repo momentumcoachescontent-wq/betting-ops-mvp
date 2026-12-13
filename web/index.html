@@ -8,46 +8,69 @@
 </head>
 <body>
 <header>
-  <h1>Betting Ops <span class="tag">paper trading</span></h1>
+  <h1>Betting Ops <span class="tag">práctica sin dinero real</span></h1>
   <nav>
     <button data-tab="opps" class="active">Oportunidades</button>
-    <button data-tab="bets">Bitácora</button>
-    <button data-tab="stats">Desempeño</button>
+    <button data-tab="bets">Mis apuestas</button>
+    <button data-tab="stats">¿Cómo voy?</button>
   </nav>
-  <label class="bankroll">Bankroll MXN <input id="bankroll" type="number" min="0" step="100"></label>
+  <label class="bankroll" title="El dinero total que destinas a apostar. Los montos sugeridos salen de aquí.">Mi fondo (MXN) <input id="bankroll" type="number" min="0" step="100"></label>
 </header>
 
 <main>
   <section id="opps" class="tab active">
+    <details class="help" open>
+      <summary>¿Cómo leer esta tabla?</summary>
+      <ul>
+        <li><b class="v-yes">Recomendada</b>: la casa paga más de lo que vale la apuesta y el riesgo es aceptable. Es la única que vale la pena simular.</li>
+        <li><b class="v-maybe">Con cautela</b>: hay una ventaja pequeña o algo no cuadra. Simúlala solo para aprender.</li>
+        <li><b class="v-no">No apostar</b>: paga menos de lo que vale o es muy incierta. A la larga pierdes.</li>
+        <li><b>Ventaja</b>: cuánto ganarías en promedio por cada $100 si hicieras esta apuesta muchas veces. <b>Monto sugerido</b>: cuánto apostar según tu fondo (nunca más de 2 %).</li>
+        <li>Haz clic en el título de cualquier columna para ordenar.</li>
+      </ul>
+    </details>
+
     <form id="filters">
-      <label>País <select name="country"><option value="">Todos</option></select></label>
+      <label>Mostrar
+        <select name="verdict">
+          <option value="yes">Solo recomendadas</option>
+          <option value="maybe" selected>Recomendadas y con cautela</option>
+          <option value="all">Todo</option>
+        </select></label>
       <label>Liga <select name="league"><option value="">Todas</option></select></label>
       <label>Equipo <select name="team"><option value="">Todos</option></select></label>
-      <label>Ventana
+      <label>Cuándo
         <select name="window">
           <option value="2h">Próximas 2 h</option>
           <option value="today">Hoy</option>
           <option value="weekend">Fin de semana</option>
-          <option value="7d" selected>7 días</option>
+          <option value="7d" selected>Próximos 7 días</option>
         </select></label>
-      <label>Mercado
-        <select name="market"><option value="">Ambos</option><option value="1x2">1X2</option><option value="ou_2_5">Over/Under 2.5</option></select></label>
-      <label>Casa <select name="book"><option value="">Todas</option></select></label>
-      <label>EV mín. % <input name="min_ev" type="number" step="0.5" value="3"></label>
-      <label>Prob. mín. % <input name="min_prob" type="number" step="1" value=""></label>
-      <label>Riesgo máx.
-        <select name="max_risk"><option value="">Todos</option><option value="LOW">Bajo</option><option value="MEDIUM" selected>Medio</option><option value="HIGH">Alto</option></select></label>
-      <label class="check"><input name="own_model" type="checkbox" value="1"> Solo con modelo propio</label>
+      <label>Tipo de apuesta
+        <select name="market"><option value="">Todas</option><option value="1x2">Quién gana</option><option value="ou_2_5">Goles (más/menos de 2.5)</option></select></label>
       <button type="submit">Buscar</button>
-      <button type="button" id="show-all" class="secondary" title="Quita todos los filtros: cualquier EV, riesgo, liga y fecha (7 días)">Ver todo</button>
+      <button type="button" id="show-all" class="secondary">Ver todo</button>
+      <label class="check" title="Muestra las probabilidades y cuotas tal como las calcula el motor"><input id="tech" type="checkbox"> Detalle técnico</label>
     </form>
     <p id="opps-msg" class="muted"></p>
     <div class="table-wrap">
-      <table id="opps-table">
+      <table id="opps-table" class="sortable">
         <thead><tr>
-          <th>Inicio (CDMX)</th><th>Partido</th><th>Liga</th><th>Mercado</th>
-          <th title="Modelo propio (Poisson)">P. propia</th><th title="Pinnacle sin margen">P. sharp</th>
-          <th>P. final</th><th title="Cuota que tu casa mexicana debe pagar como mínimo para tener el EV mínimo del filtro">Cuota mín. MX</th><th>Mejor cuota EU</th><th>Casa</th><th>EV</th><th>Riesgo</th><th>Stake</th><th></th>
+          <th data-sort="commence_time">Cuándo</th>
+          <th data-sort="match">Partido</th>
+          <th data-sort="pick">Apuesta</th>
+          <th data-sort="score" title="Combina ventaja y riesgo en un solo número de 0 a 100">Veredicto</th>
+          <th data-sort="why" class="why">Por qué</th>
+          <th data-sort="prob_final" title="Probabilidad estimada de que pase">Probabilidad</th>
+          <th data-sort="best_odds" title="Cuánto te pagan por cada $100 si aciertas">Paga</th>
+          <th data-sort="expected_value" title="Ganancia promedio por cada $100 apostados, si la hicieras muchas veces">Ventaja</th>
+          <th data-sort="risk_rank">Riesgo</th>
+          <th data-sort="stake" title="Monto según tu fondo (Kelly fraccional, máximo 2 %)">Monto sugerido</th>
+          <th class="tech" data-sort="prob_historical" title="Modelo propio (Poisson con históricos)">P. modelo</th>
+          <th class="tech" data-sort="prob_external" title="Probabilidad de Pinnacle sin su margen">P. mercado</th>
+          <th class="tech" data-sort="min_odds" title="Cuota mínima que debe pagar tu casa para tener al menos 3 % de ventaja">Cuota mín.</th>
+          <th class="tech" data-sort="best_bookmaker">Casa (ref.)</th>
+          <th></th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -60,8 +83,13 @@
         <select id="bet-status"><option value="">Todas</option><option value="pending">Pendientes</option><option value="won">Ganadas</option><option value="lost">Perdidas</option><option value="void">Anuladas</option></select></label>
     </div>
     <div class="table-wrap">
-      <table id="bets-table">
-        <thead><tr><th>Fecha</th><th>Partido</th><th>Selección</th><th>Casa</th><th>Cuota</th><th>Cierre</th><th>CLV</th><th>Stake</th><th>Estado</th><th>P&amp;L</th><th>Tipo</th></tr></thead>
+      <table id="bets-table" class="sortable">
+        <thead><tr>
+          <th data-sort="placed_at">Fecha</th><th data-sort="match">Partido</th><th data-sort="pick">Apuesta</th>
+          <th data-sort="bookmaker">Casa</th><th data-sort="odds_taken">Cuota</th>
+          <th data-sort="clv" title="Compara tu cuota con la que había al empezar el partido. Positivo = tomaste mejor precio que el mercado final; es la mejor señal de que lo estás haciendo bien.">¿Buen precio?</th>
+          <th data-sort="stake_mxn">Monto</th><th data-sort="status">Resultado</th><th data-sort="pnl_mxn">Ganancia</th><th data-sort="is_simulated">Tipo</th>
+        </tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -69,23 +97,26 @@
 
   <section id="stats" class="tab">
     <div id="stats-cards" class="cards"></div>
-    <p class="muted">Regla del proyecto: no pasar a dinero real hasta tener 50–100 apuestas simuladas con CLV promedio positivo.
-      El CLV es mejor predictor de largo plazo que el resultado de unas cuantas apuestas.</p>
+    <p class="muted">Regla del proyecto: no pasar a dinero real hasta tener 50 a 100 apuestas simuladas en las que, en promedio,
+      hayas conseguido mejor precio que el mercado al cierre («¿Buen precio?» positivo). Ganar o perder unas cuantas apuestas es suerte;
+      el buen precio constante es habilidad.</p>
   </section>
 </main>
 
 <dialog id="bet-dialog">
   <form method="dialog" id="bet-form">
-    <h2>Registrar apuesta</h2>
-    <p id="bet-desc"></p>
-    <label>Casa <input name="bookmaker" required></label>
-    <label>Cuota tomada <input name="odds_taken" type="number" step="0.01" min="1.01" required></label>
-    <p class="muted" id="bet-ev"></p>
-    <label>Monto MXN <input name="stake_mxn" type="number" step="1" min="1" required></label>
-    <label class="check"><input name="is_simulated" type="checkbox" checked> Simulada (paper trading)</label>
-    <label>Notas <textarea name="notes" rows="2"></textarea></label>
-    <p class="muted" id="bet-hint"></p>
-    <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Guardar</button></menu>
+    <h2>Simular apuesta <span class="tag">sin dinero real</span></h2>
+    <p id="bet-desc" class="pick-desc"></p>
+    <label>1. ¿En qué casa la harías?
+      <input name="bookmaker" list="mx-books" required placeholder="Caliente, Codere, bet365…"></label>
+    <datalist id="mx-books"><option>Caliente</option><option>Codere</option><option>bet365</option><option>Betano</option><option>Strendus</option><option>Playdoit</option></datalist>
+    <label>2. ¿Cuánto paga esa casa? <span class="hint">(el número junto a la opción, por ejemplo 2.10)</span>
+      <input name="odds_taken" type="number" step="0.01" min="1.01" required></label>
+    <label>3. ¿Cuánto apostarías? (MXN)
+      <input name="stake_mxn" type="number" step="1" min="1" required></label>
+    <div id="bet-summary" class="summary"></div>
+    <label class="check"><input name="is_simulated" type="checkbox" checked> Es práctica (no aposté dinero real)</label>
+    <menu><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Guardar en mis apuestas</button></menu>
   </form>
 </dialog>
 

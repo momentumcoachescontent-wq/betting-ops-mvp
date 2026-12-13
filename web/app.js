@@ -1,12 +1,10 @@
-// Portal: sin dependencias. Habla con /api/* del mismo Worker (protegido por Cloudflare Access).
+// Portal sin dependencias. Habla con /api/* del mismo Worker (protegido por Cloudflare Access).
 const $ = (s, el = document) => el.querySelector(s);
-const SEL = { home: "Local", draw: "Empate", away: "Visita", over: "Más de 2.5", under: "Menos de 2.5" };
-const MKT = { "1x2": "1X2", ou_2_5: "O/U 2.5" };
-const RISK = { LOW: "Bajo", MEDIUM: "Medio", HIGH: "Alto" };
 const fmtDate = new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 const mxn = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
-const pct = (v, d = 1) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(d)}%`);
+const pct = (v, d = 0) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(d)} %`);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const MIN_EDGE = 0.03; // ventaja mínima para "Recomendada"
 
 async function api(path, opts) {
   const r = await fetch(`/api${path}`, { headers: { "content-type": "application/json" }, ...opts });
@@ -15,13 +13,107 @@ async function api(path, opts) {
   return body;
 }
 
-// --- Bankroll (solo en este navegador) ---
+// ---------------------------------------------------------------------------
+// Lenguaje simple
+// ---------------------------------------------------------------------------
+function pickText(o) {
+  switch (o.selection) {
+    case "home": return `Gana ${o.home_team}`;
+    case "away": return `Gana ${o.away_team}`;
+    case "draw": return "Empate";
+    case "over": return "3 goles o más (más de 2.5)";
+    case "under": return "2 goles o menos (menos de 2.5)";
+  }
+  return o.selection;
+}
+function chance(p) {
+  if (p == null) return "—";
+  if (p >= 0.095) return `${Math.round(p * 10)} de 10`;
+  return `1 de ${Math.round(1 / p)}`;
+}
+const RISK = { LOW: "Bajo", MEDIUM: "Medio", HIGH: "Alto" };
+const RISK_RANK = { LOW: 1, MEDIUM: 2, HIGH: 3 };
+
+// Traduce los motivos técnicos del motor, del más grave al menos grave.
+const REASONS = [
+  [/sospechosamente/, "La ventaja es demasiado alta: suele ser un error de la casa o una noticia (lesión, alineación)."],
+  [/no convergen/, "Nuestro modelo y el mercado no coinciden: revisa noticias antes."],
+  [/sin cuota sharp/, "No hay precio de referencia confiable para comparar."],
+  [/pocas casas|liquidez/, "Pocas casas la ofrecen: el precio es poco confiable."],
+  [/divergen/, "Las casas no se ponen de acuerdo en el precio."],
+  [/cuota alta/, "Es una sorpresa: paga mucho pero casi nunca pasa."],
+  [/difiere/, "Nuestro modelo opina un poco distinto que el mercado."],
+  [/72 h/, "Falta mucho para el partido: el precio aún puede cambiar."],
+  [/media-alta/, "Paga bien, pero falla más veces de las que acierta."],
+];
+function mainReason(o) {
+  const rs = o.risk_reasons || [];
+  for (const [re, txt] of REASONS) if (rs.some((r) => re.test(r))) return txt;
+  return null;
+}
+
+/** Criterio único: Recomendada / Con cautela / No apostar, con puntaje 0-100 y una frase. */
+function assess(o) {
+  const ev = o.expected_value, odds = o.best_odds, p = o.prob_final;
+  const per100 = Math.round(ev * 100);
+  const fair = 1 / p;
+  let verdict, why;
+  if (o.risk_level === "HIGH") {
+    verdict = "no";
+    why = mainReason(o) || "Hay demasiada incertidumbre en este partido.";
+  } else if (ev >= MIN_EDGE && odds <= 5) {
+    verdict = "yes";
+    why = `Paga ${odds.toFixed(2)} cuando debería pagar ${fair.toFixed(2)}: a la larga ganas $${per100} por cada $100.`;
+  } else if (ev >= MIN_EDGE) {
+    verdict = "maybe";
+    why = `Tiene ventaja, pero solo pasa ${chance(p)} veces: habrá muchas rachas perdedoras.`;
+  } else if (ev >= 0.01) {
+    verdict = "maybe";
+    why = `Ventaja pequeña ($${per100} por cada $100). Mejor si tu casa paga ${((1 + MIN_EDGE) / p).toFixed(2)} o más.`;
+  } else {
+    verdict = "no";
+    why = ev < 0
+      ? `La casa paga menos de lo que vale: a la larga pierdes $${Math.abs(per100)} por cada $100.`
+      : "No hay ventaja: es como lanzar una moneda pagando comisión.";
+  }
+  const penalty = { LOW: 0, MEDIUM: 10, HIGH: 40 }[o.risk_level] + (odds > 5 ? 15 : 0);
+  const score = Math.max(0, Math.min(100, Math.round(50 + ev * 600 - penalty)));
+  return { verdict, why, score };
+}
+const VERDICT = { yes: "Recomendada", maybe: "Con cautela", no: "No apostar" };
+
+// ---------------------------------------------------------------------------
+// Tablas ordenables
+// ---------------------------------------------------------------------------
+function makeSortable(table, getRows, render) {
+  let key = null, dir = 1;
+  table.querySelectorAll("th[data-sort]").forEach((th) => th.addEventListener("click", () => {
+    const k = th.dataset.sort;
+    dir = key === k ? -dir : (["expected_value", "score", "prob_final", "stake", "pnl_mxn", "clv"].includes(k) ? -1 : 1);
+    key = k;
+    table.querySelectorAll("th").forEach((x) => x.classList.remove("asc", "desc"));
+    th.classList.add(dir === 1 ? "asc" : "desc");
+    const rows = getRows();
+    rows.sort((a, b) => {
+      const x = a[k], y = b[k];
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), "es")) * dir;
+    });
+    render(rows);
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Fondo (solo en este navegador)
+// ---------------------------------------------------------------------------
 const bankrollInput = $("#bankroll");
 bankrollInput.value = localStorage.getItem("bankroll") || "10000";
 bankrollInput.addEventListener("change", () => { localStorage.setItem("bankroll", bankrollInput.value); loadOpps(); });
 const bankroll = () => Number(bankrollInput.value) || 0;
 
-// --- Pestañas ---
+// Pestañas
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll("nav button, .tab").forEach((x) => x.classList.remove("active"));
   b.classList.add("active");
@@ -29,146 +121,186 @@ document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click
   ({ opps: loadOpps, bets: loadBets, stats: loadStats })[b.dataset.tab]();
 }));
 
-// --- Filtros ---
-let filterData = { leagues: [], teams: [], bookmakers: [] };
+// ---------------------------------------------------------------------------
+// Filtros
+// ---------------------------------------------------------------------------
+let filterData = { leagues: [], teams: [] };
 const form = $("#filters");
 function fillSelect(sel, values, keep) {
   const first = sel.options[0].outerHTML;
   sel.innerHTML = first + values.map((v) => `<option${v === keep ? " selected" : ""}>${esc(v)}</option>`).join("");
 }
-function refreshCascades() {
-  const country = form.country.value, league = form.league.value;
-  fillSelect(form.league, filterData.leagues.filter((l) => !country || l.country === country).map((l) => l.league), league);
-  fillSelect(form.team, filterData.teams.filter((t) => !form.league.value || t.league === form.league.value)
-    .filter((t) => !country || filterData.leagues.some((l) => l.league === t.league && l.country === country))
-    .map((t) => t.team), form.team.value);
+function refreshTeams() {
+  fillSelect(form.team, filterData.teams.filter((t) => !form.league.value || t.league === form.league.value).map((t) => t.team), form.team.value);
 }
 async function loadFilters() {
   try {
     filterData = await api("/filters");
-    fillSelect(form.country, [...new Set(filterData.leagues.map((l) => l.country))]);
-    fillSelect(form.book, filterData.bookmakers);
-    refreshCascades();
+    fillSelect(form.league, filterData.leagues.map((l) => l.league));
+    refreshTeams();
   } catch (e) { $("#opps-msg").textContent = `No se pudieron cargar los filtros: ${e.message}`; }
 }
-form.country.addEventListener("change", refreshCascades);
-form.league.addEventListener("change", refreshCascades);
+form.league.addEventListener("change", refreshTeams);
 form.addEventListener("submit", (e) => { e.preventDefault(); loadOpps(); });
+form.verdict.addEventListener("change", () => renderOpps(filtered()));
 $("#show-all").addEventListener("click", () => {
-  for (const n of ["country", "league", "team", "market", "book", "max_risk"]) form[n].value = "";
-  form.window.value = "7d";
-  form.min_ev.value = "";
-  form.min_prob.value = "";
-  form.own_model.checked = false;
-  refreshCascades();
+  form.verdict.value = "all"; form.league.value = ""; form.team.value = ""; form.market.value = ""; form.window.value = "7d";
+  refreshTeams();
   loadOpps();
 });
+$("#tech").addEventListener("change", (e) => $("#opps-table").classList.toggle("show-tech", e.target.checked));
 
-// Cuota mínima que debe pagar cualquier casa (p. ej. Caliente, Codere MX) para tener el EV mínimo del filtro
-const minEvPct = () => Math.max(0, Number(form.min_ev.value) || 0) / 100;
-const minOdds = (p) => (1 + minEvPct()) / p;
-
-// --- Oportunidades ---
+// ---------------------------------------------------------------------------
+// Oportunidades
+// ---------------------------------------------------------------------------
 let opps = [];
+const filtered = () => {
+  const v = form.verdict.value;
+  return opps.filter((o) => v === "all" || o.verdict === "yes" || (v === "maybe" && o.verdict === "maybe"));
+};
+
 async function loadOpps() {
-  const fd = new FormData(form), q = new URLSearchParams();
-  for (const [k, v] of fd) {
-    if (v === "") continue;
-    if (k === "min_ev" || k === "min_prob") q.set(k, String(Number(v) / 100));
-    else q.set(k, v);
-  }
+  const q = new URLSearchParams({ window: form.window.value });
+  for (const k of ["league", "team", "market"]) if (form[k].value) q.set(k, form[k].value);
   $("#opps-msg").textContent = "Cargando…";
-  try {
-    opps = await api(`/opportunities?${q}`);
-  } catch (e) { $("#opps-msg").textContent = `Error: ${e.message}`; return; }
-  $("#opps-msg").textContent = opps.length
-    ? `${opps.length} oportunidades. Calculado: ${fmtDate.format(new Date(opps[0].calculated_at))}.`
-    : "Sin oportunidades con estos filtros. Presiona «Ver todo» para quitar los filtros. Si aun así no hay nada, el motor todavía no ha corrido (08:15 y 16:15 CDMX).";
-  $("#opps-table tbody").innerHTML = opps.map((o, i) => `<tr>
-    <td>${fmtDate.format(new Date(o.commence_time))}</td>
-    <td>${esc(o.home_team)} vs ${esc(o.away_team)}</td>
-    <td>${esc(o.league)}</td>
-    <td>${MKT[o.market_type]}: ${SEL[o.selection]}</td>
-    <td class="num">${pct(o.prob_historical)}</td>
-    <td class="num">${pct(o.prob_external)}</td>
-    <td class="num"><b>${pct(o.prob_final)}</b></td>
-    <td class="num"><b>${minOdds(o.prob_final).toFixed(2)}</b></td>
-    <td class="num">${o.best_odds.toFixed(2)}</td>
-    <td>${esc(o.best_bookmaker)}</td>
-    <td class="num ${o.expected_value > 0 ? "pos" : "neg"}">${pct(o.expected_value)}</td>
-    <td><span class="risk ${o.risk_level}" title="${esc((o.risk_reasons || []).join("\n"))}">${RISK[o.risk_level]}</span></td>
-    <td class="num" title="${pct(o.kelly_stake_pct, 2)} del bankroll">${o.kelly_stake_pct > 0 ? mxn.format(o.kelly_stake_pct * bankroll()) : "—"}</td>
-    <td><button data-i="${i}">Simular</button></td></tr>`).join("");
+  let rows;
+  try { rows = await api(`/opportunities?${q}&limit=500`); }
+  catch (e) { $("#opps-msg").textContent = `Error: ${e.message}`; return; }
+  opps = rows.map((o) => {
+    const a = assess(o);
+    return {
+      ...o, ...a,
+      match: `${o.home_team} vs ${o.away_team}`,
+      pick: pickText(o),
+      risk_rank: RISK_RANK[o.risk_level],
+      stake: a.verdict === "yes" ? Math.round(o.kelly_stake_pct * bankroll()) : null,
+      min_odds: (1 + MIN_EDGE) / o.prob_final,
+    };
+  }).sort((a, b) => b.score - a.score);
+  renderOpps(filtered());
 }
+
+function renderOpps(rows) {
+  const counts = { yes: 0, maybe: 0, no: 0 };
+  opps.forEach((o) => counts[o.verdict]++);
+  $("#opps-msg").innerHTML = opps.length
+    ? `<b class="v-yes">${counts.yes} recomendadas</b> · <b class="v-maybe">${counts.maybe} con cautela</b> · <b class="v-no">${counts.no} no apostar</b>. Actualizado: ${fmtDate.format(new Date(opps[0].calculated_at))}.`
+      + (rows.length ? "" : " Elige «Mostrar: Todo» para ver las demás.")
+    : "Sin partidos con estos filtros. Presiona «Ver todo». Si sigue vacío, el motor aún no ha corrido (08:15 y 16:15).";
+  $("#opps-table tbody").innerHTML = rows.map((o, i) => `<tr class="r-${o.verdict}">
+    <td>${fmtDate.format(new Date(o.commence_time))}</td>
+    <td>${esc(o.match)}<div class="sub">${esc(o.league)}</div></td>
+    <td><b>${esc(o.pick)}</b></td>
+    <td><span class="verdict ${o.verdict}" title="Puntaje ${o.score}/100">${VERDICT[o.verdict]}</span><div class="sub">${o.score}/100</div></td>
+    <td class="why">${esc(o.why)}</td>
+    <td class="num">${chance(o.prob_final)}<div class="sub">${pct(o.prob_final)}</div></td>
+    <td class="num">${mxn.format(o.best_odds * 100)}<div class="sub">por cada $100</div></td>
+    <td class="num ${o.expected_value > 0 ? "pos" : "neg"}">${o.expected_value >= 0 ? "+" : "−"}$${Math.abs(Math.round(o.expected_value * 100))}<div class="sub">por cada $100</div></td>
+    <td><span class="risk ${o.risk_level}" title="${esc((o.risk_reasons || []).join("\n"))}">${RISK[o.risk_level]}</span></td>
+    <td class="num">${o.stake ? mxn.format(o.stake) : "—"}</td>
+    <td class="num tech">${pct(o.prob_historical, 1)}</td>
+    <td class="num tech">${pct(o.prob_external, 1)}</td>
+    <td class="num tech">${o.min_odds.toFixed(2)}</td>
+    <td class="tech">${esc(o.best_bookmaker)} @ ${o.best_odds.toFixed(2)}</td>
+    <td><button data-i="${i}">Simular</button></td></tr>`).join("");
+  currentRows = rows;
+}
+let currentRows = [];
+makeSortable($("#opps-table"), () => [...currentRows], renderOpps);
 $("#opps-table").addEventListener("click", (e) => {
   const i = e.target.dataset?.i;
-  if (i !== undefined) openBet(opps[Number(i)]);
+  if (i !== undefined) openBet(currentRows[Number(i)]);
 });
 
-// --- Registrar apuesta ---
+// ---------------------------------------------------------------------------
+// Simulador
+// ---------------------------------------------------------------------------
 const dlg = $("#bet-dialog"), bf = $("#bet-form");
 let current = null;
 function openBet(o) {
   current = o;
-  $("#bet-desc").textContent = `${o.home_team} vs ${o.away_team} · ${MKT[o.market_type]}: ${SEL[o.selection]}`;
-  bf.bookmaker.value = o.best_bookmaker;
-  bf.odds_taken.value = o.best_odds;
-  bf.stake_mxn.value = Math.max(1, Math.round(o.kelly_stake_pct * bankroll()));
+  $("#bet-desc").innerHTML = `Apuestas a: <b>${esc(o.pick)}</b><br><span class="muted">${esc(o.match)} · ${fmtDate.format(new Date(o.commence_time))}</span>`;
+  bf.bookmaker.value = "";
+  bf.odds_taken.value = "";
+  bf.stake_mxn.value = o.stake || Math.max(1, Math.round(bankroll() / 100));
   bf.is_simulated.checked = true;
-  bf.notes.value = "";
-  updateBetEv();
-  $("#bet-hint").textContent = `Kelly sugiere ${pct(o.kelly_stake_pct, 2)} del bankroll (1 unidad = ${mxn.format(bankroll() / 100)}). Anota la cuota REAL que tomaste.`;
+  updateSummary();
   dlg.showModal();
 }
-function updateBetEv() {
+function updateSummary() {
   if (!current) return;
-  const odds = Number(bf.odds_taken.value);
-  const ev = current.prob_final * odds - 1;
-  $("#bet-ev").innerHTML = odds > 1
-    ? `Con cuota ${odds.toFixed(2)} el EV es <b class="${ev > 0 ? "pos" : "neg"}">${pct(ev)}</b> (cuota justa ${(1 / current.prob_final).toFixed(2)}).`
-    : "";
+  const p = current.prob_final, need = (1 + MIN_EDGE) / p, fair = 1 / p;
+  const odds = Number(bf.odds_taken.value), stake = Number(bf.stake_mxn.value) || 0;
+  let html = `<p>Estimamos que pasa <b>${chance(p)}</b> veces (${pct(p)}). Para que convenga, tu casa debe pagar <b>${need.toFixed(2)} o más</b>.</p>`;
+  if (odds > 1) {
+    const ev = p * odds - 1;
+    const per100 = Math.abs(Math.round(ev * 100));
+    html += `<p>Si aciertas recibes <b>${mxn.format(stake * odds)}</b> (ganas ${mxn.format(stake * (odds - 1))}). Si fallas pierdes ${mxn.format(stake)}.</p>`;
+    html += odds >= need
+      ? `<p class="ok">✓ Con ${odds.toFixed(2)} conviene: a la larga ganas $${per100} por cada $100.</p>`
+      : odds >= fair
+        ? `<p class="meh">≈ Con ${odds.toFixed(2)} apenas conviene: la ventaja es casi nula.</p>`
+        : `<p class="bad">✗ Con ${odds.toFixed(2)} no conviene: a la larga pierdes $${per100} por cada $100.</p>`;
+  } else {
+    html += `<p class="muted">Escribe la cuota de tu casa para ver si conviene.</p>`;
+  }
+  if (bankroll() && stake > bankroll() * 0.02) html += `<p class="meh">Ojo: es más del 2 % de tu fondo (${mxn.format(bankroll() * 0.02)}).</p>`;
+  $("#bet-summary").innerHTML = html;
 }
-bf.odds_taken.addEventListener("input", updateBetEv);
+bf.addEventListener("input", updateSummary);
 dlg.addEventListener("close", async () => {
   if (dlg.returnValue !== "ok" || !current) return;
   try {
     await api("/bets", { method: "POST", body: JSON.stringify({
       match_id: current.match_id, market_type: current.market_type, selection: current.selection,
       bookmaker: bf.bookmaker.value, odds_taken: Number(bf.odds_taken.value), stake_mxn: Number(bf.stake_mxn.value),
-      is_simulated: bf.is_simulated.checked, notes: bf.notes.value || undefined }) });
-    $("#opps-msg").textContent = "Apuesta registrada en la bitácora.";
+      is_simulated: bf.is_simulated.checked }) });
+    $("#opps-msg").textContent = "Listo: quedó guardada en «Mis apuestas».";
   } catch (e) { $("#opps-msg").textContent = `No se guardó: ${e.message}`; }
 });
 
-// --- Bitácora ---
+// ---------------------------------------------------------------------------
+// Mis apuestas
+// ---------------------------------------------------------------------------
+const STATUS = { pending: "Pendiente", won: "Ganada", lost: "Perdida", void: "Anulada" };
+let betRows = [];
 $("#bet-status").addEventListener("change", loadBets);
 async function loadBets() {
   const s = $("#bet-status").value;
-  const rows = await api(`/bets${s ? `?status=${s}` : ""}`).catch((e) => { alertRow(e); return []; });
-  $("#bets-table tbody").innerHTML = rows.map((b) => `<tr>
-    <td>${fmtDate.format(new Date(b.placed_at))}</td>
-    <td>${esc(b.home_team)} vs ${esc(b.away_team)}${b.home_score !== null ? ` (${b.home_score}-${b.away_score})` : ""}</td>
-    <td>${MKT[b.market_type]}: ${SEL[b.selection]}</td><td>${esc(b.bookmaker)}</td>
-    <td class="num">${b.odds_taken.toFixed(2)}</td>
-    <td class="num">${b.closing_odds ? b.closing_odds.toFixed(2) : "—"}</td>
-    <td class="num ${b.clv > 0 ? "pos" : b.clv < 0 ? "neg" : ""}">${pct(b.clv)}</td>
-    <td class="num">${mxn.format(b.stake_mxn)}</td><td>${esc(b.status)}</td>
-    <td class="num ${b.pnl_mxn > 0 ? "pos" : b.pnl_mxn < 0 ? "neg" : ""}">${b.pnl_mxn === null ? "—" : mxn.format(b.pnl_mxn)}</td>
-    <td>${b.is_simulated ? "Simulada" : "Real"}</td></tr>`).join("");
+  let rows;
+  try { rows = await api(`/bets${s ? `?status=${s}` : ""}`); }
+  catch (e) { $("#bets-table tbody").innerHTML = `<tr><td colspan="10">Error: ${esc(e.message)}</td></tr>`; return; }
+  betRows = rows.map((b) => ({ ...b, match: `${b.home_team} vs ${b.away_team}`, pick: pickText(b) }));
+  renderBets(betRows);
 }
-function alertRow(e) { $("#bets-table tbody").innerHTML = `<tr><td colspan="11">Error: ${esc(e.message)}</td></tr>`; }
+function renderBets(rows) {
+  $("#bets-table tbody").innerHTML = rows.length ? rows.map((b) => `<tr>
+    <td>${fmtDate.format(new Date(b.placed_at))}</td>
+    <td>${esc(b.match)}${b.home_score !== null ? ` <span class="sub">(${b.home_score}-${b.away_score})</span>` : ""}</td>
+    <td>${esc(b.pick)}</td><td>${esc(b.bookmaker)}</td>
+    <td class="num">${b.odds_taken.toFixed(2)}</td>
+    <td class="num ${b.clv > 0 ? "pos" : b.clv < 0 ? "neg" : ""}">${b.clv == null ? "<span class='sub'>al iniciar el partido</span>" : `${b.clv > 0 ? "Sí" : "No"} (${b.clv > 0 ? "+" : ""}${pct(b.clv, 1)})`}</td>
+    <td class="num">${mxn.format(b.stake_mxn)}</td><td>${STATUS[b.status] ?? esc(b.status)}</td>
+    <td class="num ${b.pnl_mxn > 0 ? "pos" : b.pnl_mxn < 0 ? "neg" : ""}">${b.pnl_mxn == null ? "—" : mxn.format(b.pnl_mxn)}</td>
+    <td>${b.is_simulated ? "Práctica" : "Real"}</td></tr>`).join("")
+    : `<tr><td colspan="10" class="muted">Aún no has guardado apuestas.</td></tr>`;
+}
+makeSortable($("#bets-table"), () => [...betRows], renderBets);
 
-// --- Desempeño ---
+// ---------------------------------------------------------------------------
+// ¿Cómo voy?
+// ---------------------------------------------------------------------------
 async function loadStats() {
   const rows = await api("/stats").catch(() => []);
-  if (!rows.length) { $("#stats-cards").innerHTML = `<p class="muted">Aún no hay apuestas registradas.</p>`; return; }
+  if (!rows.length) { $("#stats-cards").innerHTML = `<p class="muted">Aún no hay apuestas guardadas.</p>`; return; }
   $("#stats-cards").innerHTML = rows.map((r) => {
-    const tipo = r.is_simulated ? "Simuladas" : "Reales";
+    const tipo = r.is_simulated ? "Práctica" : "Dinero real";
+    const settled = r.won + r.lost;
+    const goal = r.is_simulated ? `<div class="sub">${Math.max(0, 50 - settled)} más para la meta de 50</div>` : "";
     return `
-    <div class="card"><h3>${tipo}: apuestas</h3><div class="v">${r.bets}</div><div class="sub">${r.won} ganadas · ${r.lost} perdidas · ${r.pending} pendientes</div></div>
-    <div class="card"><h3>${tipo}: P&amp;L</h3><div class="v ${r.pnl >= 0 ? "pos" : "neg"}">${mxn.format(r.pnl)}</div><div class="sub">de ${mxn.format(r.staked)} apostados</div></div>
-    <div class="card"><h3>${tipo}: yield</h3><div class="v">${pct(r.yield)}</div><div class="sub">P&amp;L / monto liquidado</div></div>
-    <div class="card"><h3>${tipo}: CLV promedio</h3><div class="v ${r.avg_clv > 0 ? "pos" : "neg"}">${pct(r.avg_clv, 2)}</div><div class="sub">${pct(r.pct_clv_positive, 0)} con CLV positivo</div></div>`;
+    <div class="card"><h3>${tipo}: apuestas</h3><div class="v">${r.bets}</div><div class="sub">${r.won} ganadas · ${r.lost} perdidas · ${r.pending} pendientes</div>${goal}</div>
+    <div class="card"><h3>${tipo}: ganancia</h3><div class="v ${r.pnl >= 0 ? "pos" : "neg"}">${mxn.format(r.pnl)}</div><div class="sub">de ${mxn.format(r.staked)} apostados (${pct(r.yield, 1)})</div></div>
+    <div class="card"><h3>${tipo}: ¿buen precio?</h3><div class="v ${r.avg_clv > 0 ? "pos" : r.avg_clv < 0 ? "neg" : ""}">${r.avg_clv == null ? "—" : `${r.avg_clv > 0 ? "+" : ""}${pct(r.avg_clv, 1)}`}</div><div class="sub">${r.pct_clv_positive == null ? "se mide al iniciar cada partido" : `${pct(r.pct_clv_positive)} de tus apuestas con mejor precio que el cierre`}</div></div>`;
   }).join("");
 }
 
