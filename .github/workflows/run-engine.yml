@@ -8,6 +8,9 @@ on:
     # CDMX es UTC-6 todo el año: 08:15 y 16:15 CDMX (15 min después de la ingesta de n8n)
     - cron: "15 14 * * *"
     - cron: "15 22 * * *"
+  # n8n lo dispara al terminar la ingesta de cuotas (más confiable que el cron de GitHub)
+  repository_dispatch:
+    types: [odds_ingested]
   workflow_dispatch:
     inputs:
       dry_run:
