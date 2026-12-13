@@ -64,7 +64,7 @@ export function opportunitiesQuery(q: URLSearchParams): Query {
   const book = q.get("book");
   if (book) add("p.best_bookmaker = ?", book);
 
-  const minEv = num(q.get("min_ev"), 0, -1, 10);
+  const minEv = num(q.get("min_ev"), null, -1, 10); // sin min_ev = todas, incluso EV negativo
   if (minEv !== null) add("p.expected_value >= ?", minEv);
   const minProb = num(q.get("min_prob"), null, 0, 1);
   if (minProb !== null) add("p.prob_final >= ?", minProb);

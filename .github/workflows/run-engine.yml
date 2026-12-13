@@ -1,6 +1,6 @@
 name: Motor de señales
 on:
-  # Al cambiar el motor: corrida de prueba (dry-run) contra datos reales
+  # Al cambiar el motor o la base: corrida real (es idempotente)
   push:
     branches: [main]
     paths: ["engine/**", "db/**", ".github/workflows/run-engine.yml"]
@@ -33,4 +33,4 @@ jobs:
           BET_BOOKS: ${{ vars.BET_BOOKS }}
           KELLY_FRACTION: ${{ vars.KELLY_FRACTION || '0.25' }}
           KELLY_CAP: ${{ vars.KELLY_CAP || '0.02' }}
-        run: python engine/calculate_signals.py ${{ (github.event_name == 'push' || inputs.dry_run) && '--dry-run' || '' }}
+        run: python engine/calculate_signals.py ${{ inputs.dry_run && '--dry-run' || '' }}

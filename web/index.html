@@ -36,9 +36,10 @@
       <label>EV mín. % <input name="min_ev" type="number" step="0.5" value="3"></label>
       <label>Prob. mín. % <input name="min_prob" type="number" step="1" value=""></label>
       <label>Riesgo máx.
-        <select name="max_risk"><option value="LOW">Bajo</option><option value="MEDIUM" selected>Medio</option><option value="HIGH">Alto</option></select></label>
+        <select name="max_risk"><option value="">Todos</option><option value="LOW">Bajo</option><option value="MEDIUM" selected>Medio</option><option value="HIGH">Alto</option></select></label>
       <label class="check"><input name="own_model" type="checkbox" value="1"> Solo con modelo propio</label>
       <button type="submit">Buscar</button>
+      <button type="button" id="show-all" class="secondary" title="Quita todos los filtros: cualquier EV, riesgo, liga y fecha (7 días)">Ver todo</button>
     </form>
     <p id="opps-msg" class="muted"></p>
     <div class="table-wrap">

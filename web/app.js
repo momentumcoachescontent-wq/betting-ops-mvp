@@ -54,6 +54,15 @@ async function loadFilters() {
 form.country.addEventListener("change", refreshCascades);
 form.league.addEventListener("change", refreshCascades);
 form.addEventListener("submit", (e) => { e.preventDefault(); loadOpps(); });
+$("#show-all").addEventListener("click", () => {
+  for (const n of ["country", "league", "team", "market", "book", "max_risk"]) form[n].value = "";
+  form.window.value = "7d";
+  form.min_ev.value = "";
+  form.min_prob.value = "";
+  form.own_model.checked = false;
+  refreshCascades();
+  loadOpps();
+});
 
 // Cuota mínima que debe pagar cualquier casa (p. ej. Caliente, Codere MX) para tener el EV mínimo del filtro
 const minEvPct = () => Math.max(0, Number(form.min_ev.value) || 0) / 100;
@@ -74,7 +83,7 @@ async function loadOpps() {
   } catch (e) { $("#opps-msg").textContent = `Error: ${e.message}`; return; }
   $("#opps-msg").textContent = opps.length
     ? `${opps.length} oportunidades. Calculado: ${fmtDate.format(new Date(opps[0].calculated_at))}.`
-    : "Sin oportunidades con estos filtros. Prueba bajar el EV mínimo o subir el riesgo máximo.";
+    : "Sin oportunidades con estos filtros. Presiona «Ver todo» para quitar los filtros. Si aun así no hay nada, el motor todavía no ha corrido (08:15 y 16:15 CDMX).";
   $("#opps-table tbody").innerHTML = opps.map((o, i) => `<tr>
     <td>${fmtDate.format(new Date(o.commence_time))}</td>
     <td>${esc(o.home_team)} vs ${esc(o.away_team)}</td>

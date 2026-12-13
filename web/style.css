@@ -44,3 +44,4 @@ dialog::backdrop { background: #0009; }
 dialog form { display: flex; flex-direction: column; gap: .6rem; }
 dialog h2 { margin: 0; font-size: 1rem; }
 menu { display: flex; justify-content: end; gap: .5rem; padding: 0; margin: .4rem 0 0; }
+form#filters button.secondary { background: var(--line); color: var(--text); font-weight: 500; }
