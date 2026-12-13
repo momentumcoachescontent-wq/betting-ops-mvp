@@ -3,7 +3,7 @@
 ```
           ┌───────────────────────────── n8n (Hostinger) ─────────────────────────────┐
 The Odds  │ 01_ingest_odds  08:00 y 16:00 CDMX → matches + odds_snapshots             │──► Google Drive
-API  ────►│ 02_ingest_scores (pendiente) → matches.status / home_score / away_score   │    /Betting_Backups/YYYY-MM/
+API  ────►│ 02_ingest_scores c/2 días 07:00 → matches.status / home_score / away_score   │    /Betting_Backups/YYYY-MM/
           └──────────────────────────────────┬─────────────────────────────────────────┘
                                              ▼
 football-data.co.uk ──► GitHub Actions ──► Neon Postgres (raspy-mud-88634936 / production)
@@ -50,6 +50,5 @@ football-data.co.uk ──► GitHub Actions ──► Neon Postgres (raspy-mud-
 
 ## Limitaciones conocidas
 
-- The Odds API (regiones eu/us) no incluye Caliente ni Codere MX: para *line shopping* local hay que capturar la cuota real al registrar la apuesta (el portal lo pide).
+- The Odds API (solo región eu, por créditos) no incluye bet365, Caliente ni Codere MX: para *line shopping* local hay que capturar la cuota real al registrar la apuesta (el portal lo pide).
 - Los nombres de equipos difieren entre fuentes; el motor avisa en el log qué equipo no encontró y se corrige con una fila en `team_aliases`.
-- Sin `02_ingest_scores` no se liquidan apuestas automáticamente.
