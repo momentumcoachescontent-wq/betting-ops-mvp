@@ -17,6 +17,9 @@ from datetime import date, datetime
 import psycopg2
 import psycopg2.extras
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from signals.db import database_url, describe  # noqa: E402
+
 log = logging.getLogger("history")
 BASE = "https://www.football-data.co.uk"
 # liga -> código de archivo "principal" (una temporada por archivo)
@@ -83,9 +86,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seasons", type=int, default=3)
     args = ap.parse_args()
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        log.error("falta DATABASE_URL")
+    url = database_url()
+    log.info("DATABASE_URL: %s", describe(url))
+    if not url or not url.startswith("postgres"):
+        log.error("DATABASE_URL vacía o con formato inválido: debe empezar con postgresql://")
         return 2
 
     rows = []

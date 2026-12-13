@@ -23,6 +23,7 @@ from signals.core import (  # noqa: E402
     remove_vig, risk_level, settle,
 )
 from signals import poisson  # noqa: E402
+from signals.db import database_url, describe  # noqa: E402
 
 log = logging.getLogger("engine")
 
@@ -193,9 +194,10 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
 
 
 def run(dry_run: bool = False) -> int:
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        log.error("falta DATABASE_URL")
+    url = database_url()
+    log.info("DATABASE_URL: %s", describe(url))
+    if not url or not url.startswith("postgres"):
+        log.error("DATABASE_URL vacía o con formato inválido: debe empezar con postgresql://")
         return 2
     now = datetime.now(timezone.utc)
     with psycopg2.connect(url) as conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:

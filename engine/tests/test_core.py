@@ -73,3 +73,12 @@ def test_history_helpers():
     assert seasons(3, date(2026, 12, 13)) == ["2627", "2526", "2425"]
     assert seasons(1, date(2026, 3, 1)) == ["2526"]
     assert parse_date("09/08/25") == date(2025, 8, 9)
+
+
+def test_database_url_formats(monkeypatch):
+    from signals.db import database_url, describe
+    u = "postgresql://u:p@ep-x.neon.tech/neondb?sslmode=require"
+    for raw in (u, f"psql '{u}'", f'DATABASE_URL="{u}"', f"  {u}\n"):
+        monkeypatch.setenv("DATABASE_URL", raw)
+        assert database_url() == u
+    assert "p@" not in describe(u) and "ep-x.neon.tech" in describe(u)

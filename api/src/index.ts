@@ -27,7 +27,9 @@ export default {
     if (!user) return json({ error: "no autorizado (Cloudflare Access)" }, 401);
     if (!env.DATABASE_URL) return json({ error: "falta el secreto DATABASE_URL" }, 500);
 
-    const sql = neon(env.DATABASE_URL);
+    // Tolera formatos copiados de Neon como: psql 'postgresql://...'
+    const dsn = env.DATABASE_URL.match(/postgres(?:ql)?:\/\/[^\s'"]+/)?.[0] ?? env.DATABASE_URL.trim();
+    const sql = neon(dsn);
     try {
       return await route(req, url, sql);
     } catch (e) {
