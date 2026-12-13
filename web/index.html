@@ -46,7 +46,7 @@
         <thead><tr>
           <th>Inicio (CDMX)</th><th>Partido</th><th>Liga</th><th>Mercado</th>
           <th title="Modelo propio (Poisson)">P. propia</th><th title="Pinnacle sin margen">P. sharp</th>
-          <th>P. final</th><th>Cuota</th><th>Casa</th><th>EV</th><th>Riesgo</th><th>Stake</th><th></th>
+          <th>P. final</th><th title="Cuota que tu casa mexicana debe pagar como mínimo para tener el EV mínimo del filtro">Cuota mín. MX</th><th>Mejor cuota EU</th><th>Casa</th><th>EV</th><th>Riesgo</th><th>Stake</th><th></th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -79,6 +79,7 @@
     <p id="bet-desc"></p>
     <label>Casa <input name="bookmaker" required></label>
     <label>Cuota tomada <input name="odds_taken" type="number" step="0.01" min="1.01" required></label>
+    <p class="muted" id="bet-ev"></p>
     <label>Monto MXN <input name="stake_mxn" type="number" step="1" min="1" required></label>
     <label class="check"><input name="is_simulated" type="checkbox" checked> Simulada (paper trading)</label>
     <label>Notas <textarea name="notes" rows="2"></textarea></label>

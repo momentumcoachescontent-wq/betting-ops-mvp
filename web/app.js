@@ -55,6 +55,10 @@ form.country.addEventListener("change", refreshCascades);
 form.league.addEventListener("change", refreshCascades);
 form.addEventListener("submit", (e) => { e.preventDefault(); loadOpps(); });
 
+// Cuota mínima que debe pagar cualquier casa (p. ej. Caliente, Codere MX) para tener el EV mínimo del filtro
+const minEvPct = () => Math.max(0, Number(form.min_ev.value) || 0) / 100;
+const minOdds = (p) => (1 + minEvPct()) / p;
+
 // --- Oportunidades ---
 let opps = [];
 async function loadOpps() {
@@ -79,6 +83,7 @@ async function loadOpps() {
     <td class="num">${pct(o.prob_historical)}</td>
     <td class="num">${pct(o.prob_external)}</td>
     <td class="num"><b>${pct(o.prob_final)}</b></td>
+    <td class="num"><b>${minOdds(o.prob_final).toFixed(2)}</b></td>
     <td class="num">${o.best_odds.toFixed(2)}</td>
     <td>${esc(o.best_bookmaker)}</td>
     <td class="num ${o.expected_value > 0 ? "pos" : "neg"}">${pct(o.expected_value)}</td>
@@ -102,9 +107,19 @@ function openBet(o) {
   bf.stake_mxn.value = Math.max(1, Math.round(o.kelly_stake_pct * bankroll()));
   bf.is_simulated.checked = true;
   bf.notes.value = "";
+  updateBetEv();
   $("#bet-hint").textContent = `Kelly sugiere ${pct(o.kelly_stake_pct, 2)} del bankroll (1 unidad = ${mxn.format(bankroll() / 100)}). Anota la cuota REAL que tomaste.`;
   dlg.showModal();
 }
+function updateBetEv() {
+  if (!current) return;
+  const odds = Number(bf.odds_taken.value);
+  const ev = current.prob_final * odds - 1;
+  $("#bet-ev").innerHTML = odds > 1
+    ? `Con cuota ${odds.toFixed(2)} el EV es <b class="${ev > 0 ? "pos" : "neg"}">${pct(ev)}</b> (cuota justa ${(1 / current.prob_final).toFixed(2)}).`
+    : "";
+}
+bf.odds_taken.addEventListener("input", updateBetEv);
 dlg.addEventListener("close", async () => {
   if (dlg.returnValue !== "ok" || !current) return;
   try {

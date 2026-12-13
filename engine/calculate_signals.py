@@ -145,7 +145,7 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
             sharp_signals += [(match_id, "pinnacle_no_vig", market, s, round(p_sharp[s], 4)) for s in sels]
 
         soft = {b: o for b, o in complete.items() if b not in sharp_books
-                and (not C.BET_BOOKS or b in C.BET_BOOKS)}
+                and b not in C.EXCLUDE_BOOKS and (not C.BET_BOOKS or b in C.BET_BOOKS)}
         consensus = None
         if soft:
             nv = [remove_vig({s: o[s] for s in sels}, "multiplicative") for o in soft.values()]

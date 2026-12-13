@@ -14,6 +14,8 @@ def _list(name: str, default: str) -> list[str]:
 SHARP_BOOKS = _list("SHARP_BOOKS", "pinnacle")
 # Casas donde Neto puede apostar. Vacío = todas las que no son sharp.
 BET_BOOKS = _list("BET_BOOKS", "")
+# Exchanges (cobran comisión y no operan en México): nunca cuentan como "mejor cuota".
+EXCLUDE_BOOKS = _list("EXCLUDE_BOOKS", "betfair_ex_eu,betfair_ex_uk,betfair_ex_au,matchbook,smarkets")
 VIG_METHOD = os.environ.get("VIG_METHOD", "power")
 
 # Pesos del ensemble (se reparten si falta un componente)

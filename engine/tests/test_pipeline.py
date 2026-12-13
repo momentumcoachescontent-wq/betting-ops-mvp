@@ -8,7 +8,7 @@ def test_build_predictions_flags_value_vs_pinnacle():
     base = {"match_id": "m1", "league": "LaLiga", "home_team": "A", "away_team": "B", "commence_time": ko}
     rows = []
     books = {"pinnacle": (2.00, 3.50, 4.00), "bet365": (2.25, 3.30, 3.60),
-             "betano": (2.05, 3.40, 3.70), "codere": (2.0, 3.3, 3.8)}
+             "betano": (2.05, 3.40, 3.70), "codere": (2.0, 3.3, 3.8), "matchbook": (2.6, 3.9, 4.5)}
     for b, (h, d, a) in books.items():
         for s, o in (("home", h), ("draw", d), ("away", a)):
             rows.append({**base, "bookmaker": b, "market_type": "1x2", "selection": s, "odds": o,
@@ -18,4 +18,4 @@ def test_build_predictions_flags_value_vs_pinnacle():
     assert home["best_bookmaker"] == "bet365" and home["best_odds"] == 2.25
     assert home["expected_value"] > 0.05 and home["kelly_stake_pct"] > 0
     assert len(sharp) == 3
-    assert all(p["best_bookmaker"] != "pinnacle" for p in preds)
+    assert all(p["best_bookmaker"] not in ("pinnacle", "matchbook") for p in preds)
