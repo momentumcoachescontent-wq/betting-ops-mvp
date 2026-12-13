@@ -1,4 +1,4 @@
-name: Desplegar portal y API (Cloudflare)
+name: Desplegar portal y API (Cloudflare Workers)
 on:
   push:
     branches: [main]

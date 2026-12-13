@@ -109,11 +109,15 @@ def main() -> int:
 
     log.info("filas leídas: %d", len(rows))
     with psycopg2.connect(url) as conn, conn.cursor() as cur:
-        psycopg2.extras.execute_values(cur, """
+        inserted = psycopg2.extras.execute_values(cur, """
             INSERT INTO historical_matches (league, season, match_date, home_team, away_team,
                 home_goals, away_goals, psc_home, psc_draw, psc_away)
-            VALUES %s ON CONFLICT (league, match_date, home_team, away_team) DO NOTHING""", rows, page_size=500)
-        log.info("insertadas: %d", cur.rowcount)
+            VALUES %s ON CONFLICT (league, match_date, home_team, away_team) DO NOTHING
+            RETURNING 1""", rows, page_size=500, fetch=True)
+        log.info("insertadas: %d (las demás ya existían)", len(inserted))
+        cur.execute("SELECT league, COUNT(*), MIN(match_date), MAX(match_date) FROM historical_matches GROUP BY 1 ORDER BY 1")
+        for league, n, d0, d1 in cur.fetchall():
+            log.info("  %s: %d partidos (%s a %s)", league, n, d0, d1)
     return 0
 
 
