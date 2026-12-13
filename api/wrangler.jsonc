@@ -1,0 +1,21 @@
+// Worker único: sirve el portal (web/) y la API (/api/*).
+// Secretos (NO van aquí): `npx wrangler secret put DATABASE_URL`
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "betting-ops",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../web",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true },
+  "vars": {
+    // Cloudflare Access: llénalos cuando crees la aplicación de Access.
+    // Si quedan vacíos, el Worker solo exige el encabezado de Access (modo desarrollo).
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  }
+}

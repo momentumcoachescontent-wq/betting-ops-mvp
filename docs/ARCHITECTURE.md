@@ -1,0 +1,55 @@
+# Arquitectura
+
+```
+          ┌───────────────────────────── n8n (Hostinger) ─────────────────────────────┐
+The Odds  │ 01_ingest_odds  08:00 y 16:00 CDMX → matches + odds_snapshots             │──► Google Drive
+API  ────►│ 02_ingest_scores (pendiente) → matches.status / home_score / away_score   │    /Betting_Backups/YYYY-MM/
+          └──────────────────────────────────┬─────────────────────────────────────────┘
+                                             ▼
+football-data.co.uk ──► GitHub Actions ──► Neon Postgres (raspy-mud-88634936 / production)
+                        load-history.yml    matches · odds_snapshots · external_signals
+                        (lunes)             model_predictions · bets · historical_matches · team_aliases
+                                             ▲            │
+                        run-engine.yml ──────┘            │  @neondatabase/serverless (HTTP)
+                        08:15 y 16:15 CDMX                ▼
+                        calculate_signals.py     Cloudflare Worker "betting-ops"
+                                                 /api/*  +  portal estático (web/)
+                                                          ▲
+                                                 Cloudflare Access (solo tu correo)
+                                                          ▲
+                                                        Neto
+```
+
+## Responsabilidades
+
+| Pieza | Hace | No hace |
+|---|---|---|
+| n8n | Trae cuotas (y luego marcadores) de The Odds API, normaliza, escribe en Neon, respalda JSON crudo en Drive | Cálculos |
+| `engine/calculate_signals.py` | Pinnacle sin margen (método *power*), consenso de casas, modelo Poisson propio, ensemble, EV, semáforo, Kelly fraccional, cuota de cierre + CLV, liquidación | Llamar APIs externas |
+| `engine/load_history.py` | Resultados y cierres de Pinnacle de football-data.co.uk → `historical_matches` | — |
+| Worker `api/` | Filtros, oportunidades, detalle de partido, registrar y listar apuestas, estadísticas | Cálculos de modelo |
+| Portal `web/` | Filtros país → liga → equipo, tabla con semáforo, "Simular", bitácora, desempeño | Guardar datos (solo bankroll en el navegador) |
+
+## Lógica del motor (por partido y mercado)
+
+1. Última cuota de cada casa (≤ 24 h) para partidos en los próximos 7 días.
+2. **P_sharp** = cuotas de Pinnacle sin margen. Se guarda también en `external_signals` (`pinnacle_no_vig`).
+3. **Consenso** = promedio sin margen de las demás casas; |P_sharp − consenso| alimenta el semáforo.
+4. **P_propia** = Poisson con fuerzas de ataque/defensa y vida media de 180 días (`historical_matches`).
+5. **P_final** = ensemble 50 % propia · 30 % sharp · 20 % otras fuentes externas; si falta una, su peso se reparte.
+6. **EV** = P_final × mejor cuota − 1 (la mejor cuota solo entre casas no-sharp, filtrables con `BET_BOOKS`).
+7. **Stake** = ¼ Kelly, tope 2 % del bankroll (2 unidades).
+8. **Riesgo** por puntos: EV > 15 %, cuota alta, pocas casas, divergencia sharp/consenso, > 72 h al inicio, sin modelo propio. Los motivos se guardan en `risk_reasons` y se ven al pasar el cursor.
+9. Apuestas cuyo partido ya empezó: cuota de cierre (misma casa, o Pinnacle) y CLV. Partidos `finished`: liquida won/lost y P&L; `postponed`: void.
+
+## Decisiones respecto al plan de Gemini
+
+- **Un solo Worker con assets estáticos** en vez de Worker + Pages: Cloudflare ya recomienda Workers para sitios nuevos, es un solo despliegue y una sola app de Access.
+- **Quitar margen con el método power** en vez del multiplicativo: corrige el sesgo favorito/sorpresa.
+- **Migración 002** añade `risk_reasons`, `n_books`, `bets.clv`, `historical_matches` y `team_aliases` (todo aditivo).
+
+## Limitaciones conocidas
+
+- The Odds API (regiones eu/us) no incluye Caliente ni Codere MX: para *line shopping* local hay que capturar la cuota real al registrar la apuesta (el portal lo pide).
+- Los nombres de equipos difieren entre fuentes; el motor avisa en el log qué equipo no encontró y se corrige con una fila en `team_aliases`.
+- Sin `02_ingest_scores` no se liquidan apuestas automáticamente.

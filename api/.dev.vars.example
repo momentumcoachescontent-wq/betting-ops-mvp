@@ -1,0 +1,3 @@
+# Copia a api/.dev.vars (ignorado por git) para `npm run dev`
+DATABASE_URL=postgresql://usuario:clave@host/neondb?sslmode=require
+ALLOW_LOCAL=1

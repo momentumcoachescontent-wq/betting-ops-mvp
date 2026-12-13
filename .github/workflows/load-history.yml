@@ -1,0 +1,22 @@
+name: Cargar históricos (football-data.co.uk)
+on:
+  schedule:
+    - cron: "0 10 * * 1"   # lunes 04:00 CDMX
+  workflow_dispatch:
+    inputs:
+      seasons:
+        description: "Temporadas hacia atrás"
+        default: "3"
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r engine/requirements.txt
+      - env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python engine/load_history.py --seasons ${{ inputs.seasons || '3' }}

@@ -1,0 +1,38 @@
+name: Desplegar portal y API (Cloudflare)
+on:
+  push:
+    branches: [main]
+    paths: ["api/**", "web/**", ".github/workflows/deploy-worker.yml"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Revisar secretos de Cloudflare
+        id: cf
+        env: { TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}" }
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::Falta CLOUDFLARE_API_TOKEN; no se despliega. Ver docs/SETUP.md"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.ok == 'true'
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+        if: steps.cf.outputs.ok == 'true'
+        working-directory: api
+      - uses: cloudflare/wrangler-action@v3
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: api
+          secrets: DATABASE_URL
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_WORKER || secrets.DATABASE_URL }}

@@ -1,0 +1,21 @@
+from datetime import datetime, timedelta, timezone
+from calculate_signals import build_predictions
+
+
+def test_build_predictions_flags_value_vs_pinnacle():
+    now = datetime(2026, 12, 13, tzinfo=timezone.utc)
+    ko = now + timedelta(hours=20)
+    base = {"match_id": "m1", "league": "LaLiga", "home_team": "A", "away_team": "B", "commence_time": ko}
+    rows = []
+    books = {"pinnacle": (2.00, 3.50, 4.00), "bet365": (2.25, 3.30, 3.60),
+             "betano": (2.05, 3.40, 3.70), "codere": (2.0, 3.3, 3.8)}
+    for b, (h, d, a) in books.items():
+        for s, o in (("home", h), ("draw", d), ("away", a)):
+            rows.append({**base, "bookmaker": b, "market_type": "1x2", "selection": s, "odds": o,
+                         "is_sharp": b == "pinnacle"})
+    preds, sharp, _ = build_predictions(rows, [], {}, {}, now)
+    home = next(p for p in preds if p["selection"] == "home")
+    assert home["best_bookmaker"] == "bet365" and home["best_odds"] == 2.25
+    assert home["expected_value"] > 0.05 and home["kelly_stake_pct"] > 0
+    assert len(sharp) == 3
+    assert all(p["best_bookmaker"] != "pinnacle" for p in preds)
