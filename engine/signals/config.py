@@ -18,9 +18,11 @@ BET_BOOKS = _list("BET_BOOKS", "")
 EXCLUDE_BOOKS = _list("EXCLUDE_BOOKS", "betfair_ex_eu,betfair_ex_uk,betfair_ex_au,matchbook,smarkets")
 VIG_METHOD = os.environ.get("VIG_METHOD", "power")
 
-# Pesos del ensemble (se reparten si falta un componente)
-W_OWN = _f("W_OWN", 0.5)
-W_SHARP = _f("W_SHARP", 0.3)
+# Pesos del ensemble (se reparten si falta un componente).
+# El modelo propio empieza con poco peso: un Poisson simple aún no está calibrado contra
+# Pinnacle. Súbelo solo cuando el backtest/CLV demuestre que aporta.
+W_OWN = _f("W_OWN", 0.15)
+W_SHARP = _f("W_SHARP", 0.65)
 W_EXTERNAL = _f("W_EXTERNAL", 0.2)
 
 KELLY_FRACTION = _f("KELLY_FRACTION", 0.25)   # 1/4 Kelly
@@ -28,3 +30,4 @@ KELLY_CAP = _f("KELLY_CAP", 0.02)             # máx. 2 % del bankroll = 2 unida
 LOOKAHEAD_DAYS = _f("LOOKAHEAD_DAYS", 7)
 ODDS_MAX_AGE_HOURS = _f("ODDS_MAX_AGE_HOURS", 24)
 HALF_LIFE_DAYS = _f("HALF_LIFE_DAYS", 180)
+MIN_TEAM_MATCHES = _f("MIN_TEAM_MATCHES", 12)   # partidos (ponderados) mínimos por equipo

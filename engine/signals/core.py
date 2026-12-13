@@ -96,6 +96,7 @@ class RiskInputs:
     divergence: float               # |prob. sharp - prob. consenso de casas| (0..1)
     hours_to_kickoff: float
     has_own_model: bool = False     # fase 4: modelo propio disponible
+    own_divergence: float = 0.0     # |prob. propia - prob. sharp|: índice de convergencia
 
 
 def risk_level(r: RiskInputs) -> tuple[str, list[str]]:
@@ -127,6 +128,12 @@ def risk_level(r: RiskInputs) -> tuple[str, list[str]]:
     if r.hours_to_kickoff > 72:
         points += 1
         reasons.append("faltan más de 72 h: la línea aún se mueve")
+    if r.own_divergence > 0.08:
+        points += 3
+        reasons.append("el modelo propio y Pinnacle no convergen (>8 pts): revisa noticias")
+    elif r.own_divergence > 0.04:
+        points += 1
+        reasons.append("el modelo propio difiere de Pinnacle (>4 pts)")
     if not r.has_own_model:
         points += 1
         reasons.append("sin modelo propio que confirme (fase 4)")

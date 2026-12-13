@@ -77,10 +77,12 @@ def _pmf(k: int, mu: float) -> float:
     return math.exp(-mu) * mu ** k / math.factorial(k)
 
 
-def predict(r: TeamRatings, home: str, away: str, max_goals: int = 10) -> Optional[dict[str, dict[str, float]]]:
+def predict(r: TeamRatings, home: str, away: str, max_goals: int = 10, min_matches: float = 0.0) -> Optional[dict[str, dict[str, float]]]:
     """Probabilidades {'1x2': {...}, 'ou_2_5': {...}} o None si falta algún equipo."""
     if home not in r.attack or away not in r.attack:
         return None
+    if r.n_matches[home] < min_matches or r.n_matches[away] < min_matches:
+        return None  # muy pocos partidos (p. ej. equipo recién ascendido): no confiable
     mu_h = r.home_avg * r.attack[home] * r.defense[away]
     mu_a = r.away_avg * r.attack[away] * r.defense[home]
     ph = [_pmf(k, mu_h) for k in range(max_goals + 1)]

@@ -155,7 +155,7 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
         own = None
         if m["league"] in models:
             own = poisson.predict(models[m["league"]], alias.get(m["home_team"], m["home_team"]),
-                                  alias.get(m["away_team"], m["away_team"]))
+                                  alias.get(m["away_team"], m["away_team"]), min_matches=C.MIN_TEAM_MATCHES)
             if own is None:
                 unmatched.add(f'{m["league"]}: {m["home_team"]} / {m["away_team"]}')
         hours = (m["commence_time"] - now).total_seconds() / 3600
@@ -177,7 +177,8 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
             level, reasons = risk_level(RiskInputs(
                 ev=ev, odds=best_odds, n_books=len(complete),
                 divergence=abs(ref - consensus[s]) if consensus else 0.0,
-                hours_to_kickoff=hours, has_own_model=own is not None))
+                hours_to_kickoff=hours, has_own_model=own is not None,
+                own_divergence=abs(own[market][s] - p_sharp[s]) if own and p_sharp else 0.0))
             if p_sharp is None:
                 reasons.append("sin cuota sharp (Pinnacle) para comparar")
                 level = "HIGH"

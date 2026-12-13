@@ -82,3 +82,10 @@ def test_database_url_formats(monkeypatch):
         monkeypatch.setenv("DATABASE_URL", raw)
         assert database_url() == u
     assert "p@" not in describe(u) and "ep-x.neon.tech" in describe(u)
+
+
+def test_own_model_divergence_is_high_risk():
+    lvl, why = risk_level(RiskInputs(ev=0.03, odds=1.9, n_books=8, divergence=0.01,
+                                     hours_to_kickoff=10, has_own_model=True, own_divergence=0.12))
+    assert lvl == "MEDIUM" or lvl == "HIGH"
+    assert any("convergen" in w for w in why)
