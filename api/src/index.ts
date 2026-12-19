@@ -92,6 +92,8 @@ async function route(req: Request, url: URL, sql: Sql): Promise<Response> {
 
   if (m === "GET" && p === "/api/bets") {
     const status = url.searchParams.get("status");
+    // «Mis apuestas» muestra las últimas 500; «¿Cómo voy?» pide all=1 para medir todo el historial
+    const limit = url.searchParams.get("all") === "1" ? 100000 : 500;
     const rows = await sql`
       SELECT b.*, b.odds_taken::float AS odds_taken, b.closing_odds::float AS closing_odds,
              b.stake_mxn::float AS stake_mxn, b.pnl_mxn::float AS pnl_mxn, b.clv::float AS clv,
@@ -99,7 +101,7 @@ async function route(req: Request, url: URL, sql: Sql): Promise<Response> {
              m.league, m.home_team, m.away_team, m.commence_time, m.home_score, m.away_score
       FROM bets b JOIN matches m USING (match_id)
       WHERE (${status}::text IS NULL OR b.status = ${status})
-      ORDER BY b.placed_at DESC LIMIT 500`;
+      ORDER BY b.placed_at DESC LIMIT ${limit}`;
     return json(rows);
   }
 

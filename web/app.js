@@ -265,14 +265,15 @@ bf.addEventListener("input", updateSummary);
 bf.addEventListener("change", updateSummary);
 dlg.addEventListener("close", async () => {
   if (dlg.returnValue !== "ok" || !current) return;
+  const saved = current; // «current» puede cambiar si se abre otra mientras se guarda
   try {
     await api("/bets", { method: "POST", body: JSON.stringify({
-      match_id: current.match_id, market_type: current.market_type, selection: current.selection,
+      match_id: saved.match_id, market_type: saved.market_type, selection: saved.selection,
       bookmaker: bf.bookmaker.value, odds_taken: Number(bf.odds_taken.value), stake_mxn: Number(bf.stake_mxn.value),
       is_simulated: bf.is_simulated.checked,
-      verdict: current.verdict, score: current.score, prob_at_bet: current.prob_final,
-      ev_at_bet: current.prob_final * Number(bf.odds_taken.value) - 1, risk_at_bet: current.risk_level }) });
-    current.has_bet = true;
+      verdict: saved.verdict, score: saved.score, prob_at_bet: saved.prob_final,
+      ev_at_bet: saved.prob_final * Number(bf.odds_taken.value) - 1, risk_at_bet: saved.risk_level }) });
+    saved.has_bet = true;
     renderOpps(filtered());
     $("#opps-msg").textContent = "Listo: quedó guardada en «Mis apuestas» y se ocultó de esta lista.";
   } catch (e) { $("#opps-msg").textContent = `No se guardó: ${e.message}`; }
@@ -310,7 +311,7 @@ makeSortable($("#bets-table"), () => [...betRows], renderBets);
 // ¿Cómo voy?
 // ---------------------------------------------------------------------------
 async function loadStats() {
-  const [rows, bets] = await Promise.all([api("/stats").catch(() => []), api("/bets").catch(() => [])]);
+  const [rows, bets] = await Promise.all([api("/stats").catch(() => []), api("/bets?all=1").catch(() => [])]);
   allBets = bets;
   if (!rows.length) { $("#stats-cards").innerHTML = `<p class="muted">Aún no hay apuestas guardadas.</p>`; renderEffectiveness(); return; }
   $("#stats-cards").innerHTML = rows.map((r) => {
@@ -349,6 +350,7 @@ function summarize(list) {
   const staked = settled.reduce((a, b) => a + b.stake_mxn, 0);
   const pnl = settled.reduce((a, b) => a + (b.pnl_mxn ?? 0), 0);
   const probs = settled.filter((b) => b.prob_at_bet != null);
+  const probHit = probs.length ? probs.filter((b) => b.status === "won").length / probs.length : null;
   const withEv = settled.filter((b) => b.ev_at_bet != null);
   const clvs = settled.filter((b) => b.clv != null);
   const hit = n ? won / n : null;
@@ -356,6 +358,8 @@ function summarize(list) {
     total: list.length, pending: list.filter((b) => b.status === "pending").length, n, won, hit,
     margin: n ? 1.96 * Math.sqrt(Math.max(hit * (1 - hit), 0.05) / n) : null,
     expected: probs.length ? probs.reduce((a, b) => a + b.prob_at_bet, 0) / probs.length : null,
+    // acierto y margen de las MISMAS apuestas que tienen probabilidad, para comparar parejo
+    probHit, probMargin: probs.length ? 1.96 * Math.sqrt(Math.max(probHit * (1 - probHit), 0.05) / probs.length) : null,
     staked, pnl, yield: staked ? pnl / staked : null,
     expPnl: withEv.length ? withEv.reduce((a, b) => a + b.stake_mxn * b.ev_at_bet, 0) : null,
     evPnl: withEv.reduce((a, b) => a + (b.pnl_mxn ?? 0), 0), // ganancia real de esas mismas apuestas
@@ -414,8 +418,8 @@ function renderEffectiveness() {
     <div class="card"><h3>% de acierto</h3><div class="v">${s.hit == null ? "—" : pct(s.hit)}</div>
       <div class="sub">${s.won} de ${s.n} resueltas${s.margin == null ? "" : ` · margen ± ${Math.round(s.margin * 100)} pts`}</div>${small}</div>
     <div class="card"><h3>% esperado por el motor</h3><div class="v">${pct(s.expected)}</div>
-      <div class="sub">${s.hit == null || s.expected == null ? "se compara al resolverse"
-        : Math.abs(s.hit - s.expected) <= (s.margin ?? 0) ? "tu acierto está dentro de lo esperado" : s.hit > s.expected ? "aciertas más de lo esperado" : "aciertas menos de lo esperado"}</div></div>
+      <div class="sub">${s.probHit == null || s.expected == null ? "se compara al resolverse"
+        : Math.abs(s.probHit - s.expected) <= s.probMargin ? "tu acierto está dentro de lo esperado" : s.probHit > s.expected ? "aciertas más de lo esperado" : "aciertas menos de lo esperado"}</div></div>
     <div class="card"><h3>Rendimiento</h3><div class="v ${cls(s.yield)}">${signed(s.yield)}</div>
       <div class="sub">${mxn.format(s.pnl)} de ${mxn.format(s.staked)} apostados</div></div>
     <div class="card"><h3>Ganancia esperada vs real</h3><div class="v">${s.expPnl == null ? "—" : mxn.format(s.expPnl)}</div>
