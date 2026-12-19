@@ -1,4 +1,6 @@
 name: Desplegar portal y API (Cloudflare Workers)
+# Único despliegue del Worker. NO conectar «Workers Builds» (integración Git de Cloudflare):
+# despliega en paralelo, choca con este job y con raíz del repo deja el Worker vacío (404).
 on:
   push:
     branches: [main]
