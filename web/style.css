@@ -70,3 +70,11 @@ details.help b { color: var(--text); }
 .summary .ok { color: var(--low); font-weight: 600; }
 .summary .meh { color: var(--med); }
 .summary .bad { color: var(--high); font-weight: 600; }
+
+/* --- Efectividad --- */
+.stats-head { align-items: end; justify-content: space-between; margin: 1.4rem 0 .6rem; }
+.stats-head h2 { margin: 0; font-size: 1rem; }
+.stats-h { margin: 1.2rem 0 0; font-size: .85rem; font-weight: 600; }
+table.breakdown td:first-child { font-weight: 600; }
+table.breakdown tr.total td { border-top: 2px solid var(--line); font-weight: 600; }
+tr.done td { opacity: .55; }

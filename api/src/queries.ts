@@ -82,7 +82,9 @@ export function opportunitiesQuery(q: URLSearchParams): Query {
        p.market_type, p.selection, p.prob_historical::float AS prob_historical,
        p.prob_external::float AS prob_external, p.prob_final::float AS prob_final,
        p.best_bookmaker, p.best_odds::float AS best_odds, p.expected_value::float AS expected_value,
-       p.risk_level, p.risk_reasons, p.n_books, p.kelly_stake_pct::float AS kelly_stake_pct, p.calculated_at
+       p.risk_level, p.risk_reasons, p.n_books, p.kelly_stake_pct::float AS kelly_stake_pct, p.calculated_at,
+       EXISTS (SELECT 1 FROM bets b WHERE b.match_id = p.match_id AND b.market_type = p.market_type
+               AND b.selection = p.selection) AS has_bet
 FROM model_predictions p JOIN matches m USING (match_id)
 WHERE ${where.join("\n  AND ")}
 ORDER BY p.expected_value DESC
@@ -100,7 +102,24 @@ export type BetInput = {
   stake_mxn: number;
   is_simulated?: boolean;
   notes?: string;
+  verdict: string | null;
+  score: number | null;
+  prob_at_bet: number | null;
+  ev_at_bet: number | null;
+  risk_at_bet: string | null;
 };
+
+const VERDICTS = new Set(["yes", "maybe", "no"]);
+const RISKS = new Set(["LOW", "MEDIUM", "HIGH"]);
+
+/** Número opcional dentro de un rango; si no viene o no cuadra, null (no bloquea guardar la apuesta). */
+function optNum(v: unknown, min: number, max: number, digits: number): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  const f = 10 ** digits;
+  return Math.round(n * f) / f;
+}
 
 export function validateBet(b: unknown): BetInput {
   if (!b || typeof b !== "object") throw new HttpError(400, "cuerpo JSON inválido");
@@ -127,5 +146,10 @@ export function validateBet(b: unknown): BetInput {
     stake_mxn: Math.round(stake * 100) / 100,
     is_simulated: x.is_simulated !== false,
     notes: typeof x.notes === "string" ? x.notes.slice(0, 1000) : undefined,
+    verdict: typeof x.verdict === "string" && VERDICTS.has(x.verdict) ? x.verdict : null,
+    score: optNum(x.score, 0, 100, 0),
+    prob_at_bet: optNum(x.prob_at_bet, 0, 1, 4),
+    ev_at_bet: optNum(x.ev_at_bet, -1, 99, 4),
+    risk_at_bet: typeof x.risk_at_bet === "string" && RISKS.has(x.risk_at_bet) ? x.risk_at_bet : null,
   };
 }

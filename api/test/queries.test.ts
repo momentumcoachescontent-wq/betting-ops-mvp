@@ -25,3 +25,18 @@ test("validateBet", () => {
   assert.throws(() => validateBet({ ...ok, odds_taken: 1 }), HttpError);
   assert.throws(() => validateBet({ ...ok, selection: "x" }), HttpError);
 });
+
+test("validateBet guarda el veredicto del portal y descarta valores raros", () => {
+  const base = { match_id: "m", market_type: "1x2", selection: "home", bookmaker: "Simulador", odds_taken: 2, stake_mxn: 10 };
+  const ok = validateBet({ ...base, verdict: "yes", score: 71.4, prob_at_bet: 0.52011, ev_at_bet: 0.04, risk_at_bet: "LOW" });
+  assert.equal(ok.verdict, "yes");
+  assert.equal(ok.score, 71);
+  assert.equal(ok.prob_at_bet, 0.5201);
+  assert.equal(ok.risk_at_bet, "LOW");
+  const raro = validateBet({ ...base, verdict: "quizá", score: 500, prob_at_bet: 2, risk_at_bet: "X" });
+  assert.deepEqual([raro.verdict, raro.score, raro.prob_at_bet, raro.risk_at_bet], [null, null, null, null]);
+});
+
+test("oportunidades marcan si ya se simuló", () => {
+  assert.match(opportunitiesQuery(new URLSearchParams()).text, /AS has_bet/);
+});

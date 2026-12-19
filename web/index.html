@@ -50,6 +50,7 @@
         <select name="market"><option value="">Todas</option><option value="1x2">Quién gana</option><option value="ou_2_5">Goles (más/menos de 2.5)</option></select></label>
       <button type="submit">Buscar</button>
       <button type="button" id="show-all" class="secondary">Ver todo</button>
+      <label class="check" title="Las apuestas que ya guardaste en «Mis apuestas» se ocultan para no repetirlas"><input id="show-done" type="checkbox"> Ver ya simuladas</label>
       <label class="check" title="Muestra las probabilidades y cuotas tal como las calcula el motor"><input id="tech" type="checkbox"> Detalle técnico</label>
     </form>
     <p id="opps-msg" class="muted"></p>
@@ -97,6 +98,31 @@
 
   <section id="stats" class="tab">
     <div id="stats-cards" class="cards"></div>
+
+    <div class="row stats-head">
+      <h2>Efectividad</h2>
+      <label>Tipo
+        <select id="stats-type"><option value="">Práctica y real</option><option value="sim">Solo práctica</option><option value="real">Solo dinero real</option></select></label>
+    </div>
+    <div id="stats-summary" class="cards"></div>
+    <h3 class="stats-h">Por veredicto del portal <span class="sub">¿aciertan más las «Recomendadas» que las «Con cautela»?</span></h3>
+    <div class="table-wrap"><table id="by-verdict" class="breakdown"></table></div>
+    <h3 class="stats-h">Por tipo de apuesta</h3>
+    <div class="table-wrap"><table id="by-pick" class="breakdown"></table></div>
+    <h3 class="stats-h">Por cuota <span class="sub">favoritos, parejas o sorpresas</span></h3>
+    <div class="table-wrap"><table id="by-odds" class="breakdown"></table></div>
+    <h3 class="stats-h">Por liga</h3>
+    <div class="table-wrap"><table id="by-league" class="breakdown"></table></div>
+    <details class="help">
+      <summary>¿Cómo leer la efectividad?</summary>
+      <ul>
+        <li><b>% de acierto</b>: de las apuestas ya resueltas, cuántas ganaste. El <b>margen</b> dice cuánto puede moverse solo por suerte: con pocas apuestas es enorme.</li>
+        <li><b>% esperado</b>: el promedio de la probabilidad que el motor le daba a cada apuesta. Si tu acierto real se parece al esperado, el motor está bien calibrado.</li>
+        <li><b>Rendimiento</b>: ganancia ÷ dinero apostado. Una cuota de 1.40 puede acertar 70 % y aun así perder dinero; por eso importa más el rendimiento que el acierto.</li>
+        <li><b>Ganancia esperada vs real</b>: lo que «debías» ganar según la ventaja de cada apuesta contra lo que ganaste. La diferencia es suerte (buena o mala).</li>
+        <li><b>Peor racha</b> y <b>caída máxima</b>: cuántas seguidas perdiste y cuánto llegó a bajar tu ganancia desde su mejor punto. Sirven para saber si tu fondo aguanta.</li>
+      </ul>
+    </details>
     <p class="muted">Regla del proyecto: no pasar a dinero real hasta tener 50 a 100 apuestas simuladas en las que, en promedio,
       hayas conseguido mejor precio que el mercado al cierre («¿Buen precio?» positivo). Ganar o perder unas cuantas apuestas es suerte;
       el buen precio constante es habilidad.</p>
