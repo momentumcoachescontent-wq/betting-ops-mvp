@@ -58,7 +58,7 @@ async function route(req: Request, url: URL, sql: Sql): Promise<Response> {
 
   if (m === "GET" && p === "/api/opportunities") {
     const q = opportunitiesQuery(url.searchParams);
-    return json(await sql.query(q.text, q.params), 200, "max-age=60");
+    return json(await sql.query(q.text, q.params)); // sin caché: «ya simulada» cambia al guardar
   }
 
   const matchOdds = p.match(/^\/api\/matches\/([^/]+)$/);
@@ -81,22 +81,27 @@ async function route(req: Request, url: URL, sql: Sql): Promise<Response> {
     const exists = await sql`SELECT 1 FROM matches WHERE match_id = ${b.match_id}`;
     if (!exists.length) throw new HttpError(400, "match_id no existe");
     const rows = await sql`
-      INSERT INTO bets (match_id, market_type, selection, bookmaker, odds_taken, stake_mxn, is_simulated, notes)
+      INSERT INTO bets (match_id, market_type, selection, bookmaker, odds_taken, stake_mxn, is_simulated, notes,
+                        verdict, score, prob_at_bet, ev_at_bet, risk_at_bet)
       VALUES (${b.match_id}, ${b.market_type}, ${b.selection}, ${b.bookmaker}, ${b.odds_taken},
-              ${b.stake_mxn}, ${b.is_simulated}, ${b.notes ?? null})
+              ${b.stake_mxn}, ${b.is_simulated}, ${b.notes ?? null},
+              ${b.verdict}, ${b.score}, ${b.prob_at_bet}, ${b.ev_at_bet}, ${b.risk_at_bet})
       RETURNING bet_id, placed_at`;
     return json(rows[0], 201);
   }
 
   if (m === "GET" && p === "/api/bets") {
     const status = url.searchParams.get("status");
+    // «Mis apuestas» muestra las últimas 500; «¿Cómo voy?» pide all=1 para medir todo el historial
+    const limit = url.searchParams.get("all") === "1" ? 100000 : 500;
     const rows = await sql`
       SELECT b.*, b.odds_taken::float AS odds_taken, b.closing_odds::float AS closing_odds,
              b.stake_mxn::float AS stake_mxn, b.pnl_mxn::float AS pnl_mxn, b.clv::float AS clv,
+             b.prob_at_bet::float AS prob_at_bet, b.ev_at_bet::float AS ev_at_bet,
              m.league, m.home_team, m.away_team, m.commence_time, m.home_score, m.away_score
       FROM bets b JOIN matches m USING (match_id)
       WHERE (${status}::text IS NULL OR b.status = ${status})
-      ORDER BY b.placed_at DESC LIMIT 500`;
+      ORDER BY b.placed_at DESC LIMIT ${limit}`;
     return json(rows);
   }
 

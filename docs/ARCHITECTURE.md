@@ -47,6 +47,7 @@ football-data.co.uk ──► GitHub Actions ──► Neon Postgres (raspy-mud-
 - **Un solo Worker con assets estáticos** en vez de Worker + Pages: Cloudflare ya recomienda Workers para sitios nuevos, es un solo despliegue y una sola app de Access.
 - **Quitar margen con el método power** en vez del multiplicativo: corrige el sesgo favorito/sorpresa.
 - **Migración 002** añade `risk_reasons`, `n_books`, `bets.clv`, `historical_matches` y `team_aliases` (todo aditivo).
+- **Migración 004** guarda en `bets` el veredicto, puntaje, probabilidad, ventaja y riesgo al momento de simular (aplicada 19-dic-2026; las apuestas anteriores se rellenaron con la predicción más reciente). El portal oculta lo ya simulado y mide efectividad por veredicto, tipo de apuesta, cuota y liga.
 
 ## Limitaciones conocidas
 

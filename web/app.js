@@ -154,9 +154,12 @@ $("#tech").addEventListener("change", (e) => $("#opps-table").classList.toggle("
 // Oportunidades
 // ---------------------------------------------------------------------------
 let opps = [];
+const showDone = $("#show-done");
+showDone.addEventListener("change", () => renderOpps(filtered()));
 const filtered = () => {
   const v = form.verdict.value;
-  return opps.filter((o) => v === "all" || o.verdict === "yes" || (v === "maybe" && o.verdict === "maybe"));
+  return opps.filter((o) => (showDone.checked || !o.has_bet)
+    && (v === "all" || o.verdict === "yes" || (v === "maybe" && o.verdict === "maybe")));
 };
 
 async function loadOpps() {
@@ -182,12 +185,15 @@ async function loadOpps() {
 
 function renderOpps(rows) {
   const counts = { yes: 0, maybe: 0, no: 0 };
-  opps.forEach((o) => counts[o.verdict]++);
+  const pending = opps.filter((o) => !o.has_bet);
+  pending.forEach((o) => counts[o.verdict]++);
+  const done = opps.length - pending.length;
   $("#opps-msg").innerHTML = opps.length
     ? `<b class="v-yes">${counts.yes} recomendadas</b> · <b class="v-maybe">${counts.maybe} con cautela</b> · <b class="v-no">${counts.no} no apostar</b>. Actualizado: ${fmtDate.format(new Date(opps[0].calculated_at))}.`
+      + (done ? ` ${done} ya simulada${done === 1 ? "" : "s"} ${showDone.checked ? "(en gris)" : "oculta" + (done === 1 ? "" : "s")}.` : "")
       + (rows.length ? "" : " Elige «Mostrar: Todo» para ver las demás.")
     : "Sin partidos con estos filtros. Presiona «Ver todo». Si sigue vacío, el motor aún no ha corrido (08:15 y 16:15).";
-  $("#opps-table tbody").innerHTML = rows.map((o, i) => `<tr class="r-${o.verdict}">
+  $("#opps-table tbody").innerHTML = rows.map((o, i) => `<tr class="r-${o.verdict}${o.has_bet ? " done" : ""}">
     <td>${fmtDate.format(new Date(o.commence_time))}</td>
     <td>${esc(o.match)}<div class="sub">${esc(o.league)}</div></td>
     <td><b>${esc(o.pick)}</b></td>
@@ -202,7 +208,7 @@ function renderOpps(rows) {
     <td class="num tech">${pct(o.prob_external, 1)}</td>
     <td class="num tech">${o.min_odds.toFixed(2)}</td>
     <td class="tech">${esc(o.best_bookmaker)} @ ${o.best_odds.toFixed(2)}</td>
-    <td><button data-i="${i}">Simular</button></td></tr>`).join("");
+    <td>${o.has_bet ? `<span class="sub">Ya simulada</span>` : `<button data-i="${i}">Simular</button>`}</td></tr>`).join("");
   currentRows = rows;
 }
 let currentRows = [];
@@ -259,12 +265,17 @@ bf.addEventListener("input", updateSummary);
 bf.addEventListener("change", updateSummary);
 dlg.addEventListener("close", async () => {
   if (dlg.returnValue !== "ok" || !current) return;
+  const saved = current; // «current» puede cambiar si se abre otra mientras se guarda
   try {
     await api("/bets", { method: "POST", body: JSON.stringify({
-      match_id: current.match_id, market_type: current.market_type, selection: current.selection,
+      match_id: saved.match_id, market_type: saved.market_type, selection: saved.selection,
       bookmaker: bf.bookmaker.value, odds_taken: Number(bf.odds_taken.value), stake_mxn: Number(bf.stake_mxn.value),
-      is_simulated: bf.is_simulated.checked }) });
-    $("#opps-msg").textContent = "Listo: quedó guardada en «Mis apuestas».";
+      is_simulated: bf.is_simulated.checked,
+      verdict: saved.verdict, score: saved.score, prob_at_bet: saved.prob_final,
+      ev_at_bet: saved.prob_final * Number(bf.odds_taken.value) - 1, risk_at_bet: saved.risk_level }) });
+    saved.has_bet = true;
+    renderOpps(filtered());
+    $("#opps-msg").textContent = "Listo: quedó guardada en «Mis apuestas» y se ocultó de esta lista.";
   } catch (e) { $("#opps-msg").textContent = `No se guardó: ${e.message}`; }
 });
 
@@ -300,8 +311,9 @@ makeSortable($("#bets-table"), () => [...betRows], renderBets);
 // ¿Cómo voy?
 // ---------------------------------------------------------------------------
 async function loadStats() {
-  const rows = await api("/stats").catch(() => []);
-  if (!rows.length) { $("#stats-cards").innerHTML = `<p class="muted">Aún no hay apuestas guardadas.</p>`; return; }
+  const [rows, bets] = await Promise.all([api("/stats").catch(() => []), api("/bets?all=1").catch(() => [])]);
+  allBets = bets;
+  if (!rows.length) { $("#stats-cards").innerHTML = `<p class="muted">Aún no hay apuestas guardadas.</p>`; renderEffectiveness(); return; }
   $("#stats-cards").innerHTML = rows.map((r) => {
     const tipo = r.is_simulated ? "Práctica" : "Dinero real";
     const settled = r.won + r.lost;
@@ -311,6 +323,119 @@ async function loadStats() {
     <div class="card"><h3>${tipo}: ganancia</h3><div class="v ${r.pnl >= 0 ? "pos" : "neg"}">${mxn.format(r.pnl)}</div><div class="sub">de ${mxn.format(r.staked)} apostados (${pct(r.yield, 1)})</div></div>
     <div class="card"><h3>${tipo}: ¿buen precio?</h3><div class="v ${r.avg_clv > 0 ? "pos" : r.avg_clv < 0 ? "neg" : ""}">${r.avg_clv == null ? "—" : `${r.avg_clv > 0 ? "+" : ""}${pct(r.avg_clv, 1)}`}</div><div class="sub">${r.pct_clv_positive == null ? "se mide al iniciar cada partido" : `${pct(r.pct_clv_positive)} de tus apuestas con mejor precio que el cierre`}</div></div>`;
   }).join("");
+  renderEffectiveness();
+}
+
+// ---------------------------------------------------------------------------
+// Efectividad (se calcula aquí con las apuestas de «Mis apuestas»)
+// ---------------------------------------------------------------------------
+let allBets = [];
+$("#stats-type").addEventListener("change", renderEffectiveness);
+
+const PICK_GROUP = { home: "Gana local", draw: "Empate", away: "Gana visitante", over: "Más de 2.5 goles", under: "Menos de 2.5 goles" };
+function oddsBand(o) {
+  if (o < 1.6) return "Favorito claro (menos de 1.60)";
+  if (o < 2.2) return "Favorito (1.60 a 2.19)";
+  if (o < 3.5) return "Parejo (2.20 a 3.49)";
+  return "Sorpresa (3.50 o más)";
+}
+const signed = (v, d = 1) => (v == null ? "—" : `${v > 0 ? "+" : ""}${pct(v, d)}`);
+const cls = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
+
+/** Resumen de un grupo de apuestas. Solo cuentan ganadas y perdidas (las anuladas no). */
+function summarize(list) {
+  const settled = list.filter((b) => b.status === "won" || b.status === "lost");
+  const won = settled.filter((b) => b.status === "won").length;
+  const n = settled.length;
+  const staked = settled.reduce((a, b) => a + b.stake_mxn, 0);
+  const pnl = settled.reduce((a, b) => a + (b.pnl_mxn ?? 0), 0);
+  const probs = settled.filter((b) => b.prob_at_bet != null);
+  const probHit = probs.length ? probs.filter((b) => b.status === "won").length / probs.length : null;
+  const withEv = settled.filter((b) => b.ev_at_bet != null);
+  const clvs = settled.filter((b) => b.clv != null);
+  const hit = n ? won / n : null;
+  return {
+    total: list.length, pending: list.filter((b) => b.status === "pending").length, n, won, hit,
+    margin: n ? 1.96 * Math.sqrt(Math.max(hit * (1 - hit), 0.05) / n) : null,
+    expected: probs.length ? probs.reduce((a, b) => a + b.prob_at_bet, 0) / probs.length : null,
+    // acierto y margen de las MISMAS apuestas que tienen probabilidad, para comparar parejo
+    probHit, probMargin: probs.length ? 1.96 * Math.sqrt(Math.max(probHit * (1 - probHit), 0.05) / probs.length) : null,
+    staked, pnl, yield: staked ? pnl / staked : null,
+    expPnl: withEv.length ? withEv.reduce((a, b) => a + b.stake_mxn * b.ev_at_bet, 0) : null,
+    evPnl: withEv.reduce((a, b) => a + (b.pnl_mxn ?? 0), 0), // ganancia real de esas mismas apuestas
+    avgOdds: n ? settled.reduce((a, b) => a + b.odds_taken, 0) / n : null,
+    clv: clvs.length ? clvs.reduce((a, b) => a + b.clv, 0) / clvs.length : null,
+  };
+}
+
+function breakdown(table, bets, keyFn, order) {
+  const groups = new Map();
+  for (const b of bets) {
+    const k = keyFn(b);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(b);
+  }
+  const keys = [...groups.keys()].sort((a, b) => (order ? order.indexOf(a) - order.indexOf(b) : String(a).localeCompare(String(b), "es")));
+  const row = (label, s, extra = "") => `<tr${extra}>
+    <td>${label}</td>
+    <td class="num">${s.total}<div class="sub">${s.pending} pendiente${s.pending === 1 ? "" : "s"}</div></td>
+    <td class="num">${s.won} de ${s.n}</td>
+    <td class="num"><b>${s.hit == null ? "—" : pct(s.hit)}</b>${s.margin == null ? "" : `<div class="sub">± ${Math.round(s.margin * 100)} pts</div>`}</td>
+    <td class="num">${pct(s.expected)}</td>
+    <td class="num">${s.avgOdds == null ? "—" : s.avgOdds.toFixed(2)}</td>
+    <td class="num ${cls(s.pnl)}">${s.n ? mxn.format(s.pnl) : "—"}</td>
+    <td class="num ${cls(s.yield)}">${signed(s.yield)}</td>
+    <td class="num ${cls(s.clv)}">${signed(s.clv)}</td></tr>`;
+  table.innerHTML = `<thead><tr><th></th><th>Apuestas</th><th>Ganadas</th><th title="Ganadas ÷ resueltas, con su margen por suerte">% acierto</th>
+    <th title="Probabilidad promedio que daba el motor">% esperado</th><th>Cuota prom.</th><th>Ganancia</th>
+    <th title="Ganancia ÷ dinero apostado">Rendimiento</th><th title="Tu cuota contra la del cierre (CLV)">Buen precio</th></tr></thead><tbody>`
+    + (keys.length ? keys.map((k) => row(k, summarize(groups.get(k)))).join("") + (keys.length > 1 ? row("Total", summarize(bets), ' class="total"') : "")
+      : `<tr><td colspan="9" class="muted">Sin apuestas.</td></tr>`)
+    + "</tbody>";
+}
+
+function renderEffectiveness() {
+  const t = $("#stats-type").value;
+  const bets = allBets.filter((b) => !t || (t === "sim") === b.is_simulated);
+  const s = summarize(bets);
+
+  // Rachas y caída máxima, en el orden en que se jugaron los partidos
+  const settled = bets.filter((b) => b.status === "won" || b.status === "lost")
+    .sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));
+  let worst = 0, run = 0, cur = 0, curType = null, peak = 0, acc = 0, dd = 0;
+  for (const b of settled) {
+    run = b.status === "lost" ? run + 1 : 0;
+    worst = Math.max(worst, run);
+    cur = b.status === curType ? cur + 1 : 1;
+    curType = b.status;
+    acc += b.pnl_mxn ?? 0;
+    peak = Math.max(peak, acc);
+    dd = Math.max(dd, peak - acc);
+  }
+  const small = s.n < 30 ? `<div class="sub">Solo ${s.n} resueltas: con menos de 30 casi todo es suerte.</div>` : "";
+  const luck = s.expPnl == null ? null : s.evPnl - s.expPnl;
+  $("#stats-summary").innerHTML = `
+    <div class="card"><h3>% de acierto</h3><div class="v">${s.hit == null ? "—" : pct(s.hit)}</div>
+      <div class="sub">${s.won} de ${s.n} resueltas${s.margin == null ? "" : ` · margen ± ${Math.round(s.margin * 100)} pts`}</div>${small}</div>
+    <div class="card"><h3>% esperado por el motor</h3><div class="v">${pct(s.expected)}</div>
+      <div class="sub">${s.probHit == null || s.expected == null ? "se compara al resolverse"
+        : Math.abs(s.probHit - s.expected) <= s.probMargin ? "tu acierto está dentro de lo esperado" : s.probHit > s.expected ? "aciertas más de lo esperado" : "aciertas menos de lo esperado"}</div></div>
+    <div class="card"><h3>Rendimiento</h3><div class="v ${cls(s.yield)}">${signed(s.yield)}</div>
+      <div class="sub">${mxn.format(s.pnl)} de ${mxn.format(s.staked)} apostados</div></div>
+    <div class="card"><h3>Ganancia esperada vs real</h3><div class="v">${s.expPnl == null ? "—" : mxn.format(s.expPnl)}</div>
+      <div class="sub">${luck == null ? "" : `real ${mxn.format(s.evPnl)} · ${luck >= 0 ? "buena" : "mala"} suerte de ${mxn.format(Math.abs(luck))}`}</div></div>
+    <div class="card"><h3>Cuota promedio</h3><div class="v">${s.avgOdds == null ? "—" : s.avgOdds.toFixed(2)}</div>
+      <div class="sub">para no perder debes acertar ${s.avgOdds ? pct(1 / s.avgOdds) : "—"}</div></div>
+    <div class="card"><h3>Racha actual</h3><div class="v ${curType === "won" ? "pos" : curType === "lost" ? "neg" : ""}">${curType ? `${cur} ${curType === "won" ? "ganada" : "perdida"}${cur === 1 ? "" : "s"}` : "—"}</div>
+      <div class="sub">peor racha: ${worst} perdida${worst === 1 ? "" : "s"} seguidas</div></div>
+    <div class="card"><h3>Caída máxima</h3><div class="v ${dd ? "neg" : ""}">${mxn.format(-dd)}</div>
+      <div class="sub">${bankroll() ? `${pct(dd / bankroll(), 1)} de tu fondo` : "desde tu mejor momento"}</div></div>`;
+
+  const V = { yes: "Recomendada", maybe: "Con cautela", no: "No apostar" };
+  breakdown($("#by-verdict"), bets, (b) => V[b.verdict] ?? "Sin dato", ["Recomendada", "Con cautela", "No apostar", "Sin dato"]);
+  breakdown($("#by-pick"), bets, (b) => PICK_GROUP[b.selection] ?? b.selection, Object.values(PICK_GROUP));
+  breakdown($("#by-odds"), bets, (b) => oddsBand(b.odds_taken), ["Favorito claro (menos de 1.60)", "Favorito (1.60 a 2.19)", "Parejo (2.20 a 3.49)", "Sorpresa (3.50 o más)"]);
+  breakdown($("#by-league"), bets, (b) => b.league ?? "—");
 }
 
 loadFilters().then(loadOpps);
