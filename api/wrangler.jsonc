@@ -15,9 +15,10 @@
   "preview_urls": false,
   "observability": { "enabled": true },
   "vars": {
-    // Cloudflare Access: llénalos cuando crees la aplicación de Access.
+    // Cloudflare Access: deben coincidir con la aplicación de Access (Zero Trust > Access > Applications > AUD).
+    // Cada despliegue SOBRESCRIBE lo que se cambie en el dashboard: si cambias el AUD allá, cámbialo aquí.
     // Si quedan vacíos, el Worker solo exige el encabezado de Access (modo desarrollo).
     "ACCESS_TEAM_DOMAIN": "mas-alla-del-miedo-pages.cloudflareaccess.com",
-    "ACCESS_AUD": "625cd901283ea8c51f99475f32bbaeebca61822867b1cb4e884a8fe876537d89"
+    "ACCESS_AUD": "f7b8e0f1b745a02a89c07f87613dcad2b6b9a17bc55d1251d10dc2cd2043dd18"
   }
 }
