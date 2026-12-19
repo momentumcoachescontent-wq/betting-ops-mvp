@@ -23,8 +23,9 @@ export default {
 
     if (url.pathname === "/api/health") return json({ ok: true });
 
-    const user = (await verifyAccess(req, env)) ?? (env.ALLOW_LOCAL === "1" ? "local" : null);
-    if (!user) return json({ error: "no autorizado (Cloudflare Access)" }, 401);
+    const auth = await verifyAccess(req, env);
+    const user = auth.user ?? (env.ALLOW_LOCAL === "1" ? "local" : null);
+    if (!user) return json({ error: `no autorizado (Cloudflare Access): ${auth.reason}` }, 401);
     if (!env.DATABASE_URL) return json({ error: "falta el secreto DATABASE_URL" }, 500);
 
     // Tolera formatos copiados de Neon como: psql 'postgresql://...'
