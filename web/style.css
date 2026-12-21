@@ -11,8 +11,13 @@ h1 { font-size: 1.1rem; margin: 0; }
 nav { display: flex; gap: .25rem; }
 nav button { background: none; border: 1px solid transparent; color: var(--muted); padding: .4rem .8rem; border-radius: 6px; cursor: pointer; }
 nav button.active { color: var(--text); border-color: var(--line); background: var(--panel); }
-.bankroll { margin-left: auto; color: var(--muted); }
-.bankroll input { width: 7rem; }
+.funds { margin-left: auto; display: flex; gap: 1.2rem; cursor: help; }
+.fund { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.fund span { font-size: .7rem; color: var(--muted); }
+.fund b { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.fund small { font-size: .68rem; color: var(--muted); }
+.funds-form { margin-bottom: .8rem; flex-wrap: wrap; }
+.funds-form input { width: 9rem; }
 main { padding: 1rem 1.25rem; }
 .tab { display: none; } .tab.active { display: block; }
 form#filters { display: flex; flex-wrap: wrap; gap: .6rem .9rem; align-items: end; background: var(--panel); padding: .8rem; border-radius: 8px; border: 1px solid var(--line); }

@@ -114,11 +114,30 @@ async function route(req: Request, url: URL, sql: Sql): Promise<Response> {
              COUNT(*) FILTER (WHERE status = 'won')::int AS won,
              COUNT(*) FILTER (WHERE status = 'lost')::int AS lost,
              COALESCE(SUM(stake_mxn) FILTER (WHERE status IN ('won','lost')), 0)::float AS staked,
+             COALESCE(SUM(stake_mxn) FILTER (WHERE status = 'pending'), 0)::float AS pending_stake,
              COALESCE(SUM(pnl_mxn), 0)::float AS pnl,
              AVG(clv)::float AS avg_clv,
              (COUNT(*) FILTER (WHERE clv > 0))::float / NULLIF(COUNT(clv), 0) AS pct_clv_positive
       FROM bets GROUP BY is_simulated ORDER BY is_simulated DESC`;
     return json(rows.map((r) => ({ ...r, yield: r.staked ? r.pnl / r.staked : null })));
+  }
+
+  // Efectividad del análisis técnico: última predicción del motor antes de cada partido ya jugado
+  if (m === "GET" && p === "/api/model-results") {
+    const rows = await sql`
+      SELECT p.match_id, p.market_type, p.selection, p.prob_final::float AS prob_final,
+             p.prob_external::float AS prob_external, p.prob_historical::float AS prob_historical,
+             p.best_odds::float AS best_odds, p.expected_value::float AS expected_value,
+             p.risk_level, p.risk_reasons, m.league, m.commence_time,
+             CASE p.market_type
+               WHEN '1x2' THEN p.selection = CASE WHEN m.home_score > m.away_score THEN 'home'
+                                                  WHEN m.home_score < m.away_score THEN 'away' ELSE 'draw' END
+               ELSE (p.selection = 'over') = (m.home_score + m.away_score > 2.5)
+             END AS won
+      FROM model_predictions p JOIN matches m USING (match_id)
+      WHERE m.home_score IS NOT NULL AND m.away_score IS NOT NULL AND p.best_odds IS NOT NULL
+      ORDER BY m.commence_time DESC LIMIT 5000`;
+    return json(rows, 200, "max-age=300");
   }
 
   throw new HttpError(404, "ruta no encontrada");

@@ -5,6 +5,7 @@ const mxn = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN",
 const pct = (v, d = 0) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(d)} %`);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const MIN_EDGE = 0.03; // ventaja mínima para "Recomendada"
+const MAX_ODDS_YES = 3.5; // backtest 21-dic: arriba de esto las rachas son largas y el mercado sobrevalora sorpresas
 
 async function api(path, opts) {
   const r = await fetch(`/api${path}`, { headers: { "content-type": "application/json" }, ...opts });
@@ -61,7 +62,7 @@ function assess(o) {
   if (o.risk_level === "HIGH") {
     verdict = "no";
     why = mainReason(o) || "Hay demasiada incertidumbre en este partido.";
-  } else if (ev >= MIN_EDGE && odds <= 5) {
+  } else if (ev >= MIN_EDGE && odds <= MAX_ODDS_YES) {
     verdict = "yes";
     why = `Paga ${odds.toFixed(2)} cuando debería pagar ${fair.toFixed(2)}: a la larga ganas $${per100} por cada $100.`;
   } else if (ev >= MIN_EDGE) {
@@ -108,10 +109,48 @@ function makeSortable(table, getRows, render) {
 // ---------------------------------------------------------------------------
 // Fondo (solo en este navegador)
 // ---------------------------------------------------------------------------
-const bankrollInput = $("#bankroll");
-bankrollInput.value = localStorage.getItem("bankroll") || "10000";
-bankrollInput.addEventListener("change", () => { localStorage.setItem("bankroll", bankrollInput.value); loadOpps(); });
-const bankroll = () => Number(bankrollInput.value) || 0;
+// Dos fondos: práctica y real. Cada uno = inicial (en este navegador) + ganancias ya resueltas.
+const fundsForm = $("#funds-form");
+fundsForm.sim.value = localStorage.getItem("fund_sim") ?? localStorage.getItem("bankroll") ?? "10000";
+fundsForm.real.value = localStorage.getItem("fund_real") ?? "0";
+let statsRows = [];
+const statOf = (sim) => statsRows.find((r) => r.is_simulated === sim) || { pnl: 0, pending_stake: 0 };
+const fundInitial = (sim) => Number(sim ? fundsForm.sim.value : fundsForm.real.value) || 0;
+/** Fondo actual: inicial + ganancia o pérdida de las apuestas ya resueltas. */
+const fund = (sim = true) => fundInitial(sim) + statOf(sim).pnl;
+const bankroll = () => Math.max(0, fund(true)); // los montos sugeridos salen del fondo de práctica
+fundsForm.addEventListener("change", () => {
+  localStorage.setItem("fund_sim", fundsForm.sim.value);
+  localStorage.setItem("fund_real", fundsForm.real.value);
+  renderFunds(); loadOpps();
+});
+fundsForm.addEventListener("submit", (e) => e.preventDefault());
+function renderFunds() {
+  for (const sim of [true, false]) {
+    const id = sim ? "sim" : "real", st = statOf(sim), ini = fundInitial(sim);
+    if (!sim && !ini && !st.pending_stake && !st.pnl) {
+      $("#fund-real").textContent = "—";
+      $("#fund-real-sub").textContent = "aún sin dinero real";
+      continue;
+    }
+    $(`#fund-${id}`).textContent = mxn.format(fund(sim));
+    $(`#fund-${id}`).className = st.pnl > 0 ? "pos" : st.pnl < 0 ? "neg" : "";
+    $(`#fund-${id}-sub`).textContent = `${st.pnl >= 0 ? "+" : "−"}${mxn.format(Math.abs(st.pnl))} · ${mxn.format(st.pending_stake)} en juego`;
+  }
+  const card = (sim) => {
+    const st = statOf(sim), ini = fundInitial(sim), now = fund(sim);
+    const tipo = sim ? "Fondo de práctica" : "Fondo real";
+    if (!sim && !ini && !st.pending_stake && !st.pnl) return `<div class="card"><h3>${tipo}</h3><div class="v">—</div><div class="sub">Se llena cuando pongas tu fondo inicial real y registres la primera apuesta real (desmarca «Es práctica»).</div></div>`;
+    return `<div class="card"><h3>${tipo}</h3><div class="v ${st.pnl > 0 ? "pos" : st.pnl < 0 ? "neg" : ""}">${mxn.format(now)}</div>
+      <div class="sub">empezó en ${mxn.format(ini)} · ${ini ? signed(st.pnl / ini) : "—"}</div>
+      <div class="sub">${mxn.format(st.pending_stake)} en juego · disponible ${mxn.format(now - st.pending_stake)}</div></div>`;
+  };
+  $("#fund-cards").innerHTML = card(true) + card(false);
+}
+async function loadFunds() {
+  statsRows = await api("/stats").catch(() => statsRows);
+  renderFunds();
+}
 
 // Pestañas
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
@@ -250,7 +289,9 @@ function updateSummary() {
   } else {
     html += `<p class="muted">Escribe la cuota de tu casa para ver si conviene.</p>`;
   }
-  if (bankroll() && stake > bankroll() * 0.02) html += `<p class="meh">Ojo: es más del 2 % de tu fondo (${mxn.format(bankroll() * 0.02)}).</p>`;
+  const f = Math.max(0, fund(bf.is_simulated.checked));
+  if (f && stake > f * 0.02) html += `<p class="meh">Ojo: es más del 2 % de tu fondo ${bf.is_simulated.checked ? "de práctica" : "real"} (${mxn.format(f * 0.02)}).</p>`;
+  if (!bf.is_simulated.checked && !fundInitial(false)) html += `<p class="meh">Pon tu fondo inicial real en «¿Cómo voy?» para llevar la cuenta.</p>`;
   $("#bet-summary").innerHTML = html;
 }
 // "Simulador": práctica pura; usa la cuota mínima que conviene (ventaja de 3 %).
@@ -276,6 +317,7 @@ dlg.addEventListener("close", async () => {
     saved.has_bet = true;
     renderOpps(filtered());
     $("#opps-msg").textContent = "Listo: quedó guardada en «Mis apuestas» y se ocultó de esta lista.";
+    loadFunds();
   } catch (e) { $("#opps-msg").textContent = `No se guardó: ${e.message}`; }
 });
 
@@ -311,8 +353,12 @@ makeSortable($("#bets-table"), () => [...betRows], renderBets);
 // ¿Cómo voy?
 // ---------------------------------------------------------------------------
 async function loadStats() {
-  const [rows, bets] = await Promise.all([api("/stats").catch(() => []), api("/bets?all=1").catch(() => [])]);
+  const [rows, bets, model] = await Promise.all([api("/stats").catch(() => []), api("/bets?all=1").catch(() => []),
+    api("/model-results").catch(() => [])]);
   allBets = bets;
+  statsRows = rows;
+  renderFunds();
+  renderModel(model);
   if (!rows.length) { $("#stats-cards").innerHTML = `<p class="muted">Aún no hay apuestas guardadas.</p>`; renderEffectiveness(); return; }
   $("#stats-cards").innerHTML = rows.map((r) => {
     const tipo = r.is_simulated ? "Práctica" : "Dinero real";
@@ -438,4 +484,56 @@ function renderEffectiveness() {
   breakdown($("#by-league"), bets, (b) => b.league ?? "—");
 }
 
-loadFilters().then(loadOpps);
+// ---------------------------------------------------------------------------
+// Efectividad del análisis técnico (todas las predicciones del motor ya resueltas)
+// ---------------------------------------------------------------------------
+const brier = (list, key) => {
+  const L = list.filter((r) => r[key] != null);
+  return L.length ? L.reduce((a, r) => a + (r[key] - (r.won ? 1 : 0)) ** 2, 0) / L.length : null;
+};
+function renderModel(rows) {
+  const preds = rows.map((r) => ({ ...r, ...assess(r) }));
+  if (!preds.length) {
+    $("#model-summary").innerHTML = `<p class="muted">Aún no hay partidos jugados con predicción del motor.</p>`;
+    $("#model-verdict").innerHTML = $("#model-calib").innerHTML = "";
+    return;
+  }
+  const grp = (L) => {
+    const n = L.length, won = L.filter((r) => r.won).length;
+    const pnl = L.reduce((a, r) => a + (r.won ? r.best_odds - 1 : -1), 0);
+    const exp = n ? L.reduce((a, r) => a + r.prob_final, 0) / n : null;
+    const hit = n ? won / n : null;
+    return { n, won, hit, exp, roi: n ? pnl / n : null,
+      margin: n ? 1.96 * Math.sqrt(Math.max(hit * (1 - hit), 0.05) / n) : null };
+  };
+  const yes = grp(preds.filter((r) => r.verdict === "yes"));
+  const bm = brier(preds, "prob_final"), bx = brier(preds, "prob_external");
+  const own = preds.filter((r) => r.market_type === "1x2" && r.prob_historical != null);
+  const bo = brier(own, "prob_historical"), bxo = brier(own, "prob_external");
+  const matches = new Set(preds.map((r) => r.match_id)).size;
+  const cmp = (a, b) => (a == null || b == null ? "sin datos" : Math.abs(a - b) < 0.002 ? "igual que el mercado" : a < b ? "mejor que el mercado" : "peor que el mercado");
+  $("#model-summary").innerHTML = `
+    <div class="card"><h3>Recomendadas del motor</h3><div class="v">${yes.hit == null ? "—" : pct(yes.hit)}</div>
+      <div class="sub">${yes.won} de ${yes.n} acertadas · esperado ${pct(yes.exp)}${yes.margin == null ? "" : ` · margen ± ${Math.round(yes.margin * 100)} pts`}</div></div>
+    <div class="card"><h3>Rendimiento de las recomendadas</h3><div class="v ${cls(yes.roi)}">${signed(yes.roi)}</div>
+      <div class="sub">$100 a cada una, a la mejor cuota: ${yes.roi == null ? "—" : mxn.format(yes.roi * 100 * yes.n)}</div></div>
+    <div class="card"><h3>Precisión del motor</h3><div class="v">${bm == null ? "—" : bm.toFixed(3)}</div>
+      <div class="sub">error (Brier, menor es mejor) · mercado ${bx == null ? "—" : bx.toFixed(3)}: ${cmp(bm, bx)}</div></div>
+    <div class="card"><h3>Modelo propio (quién gana)</h3><div class="v">${bo == null ? "—" : bo.toFixed(3)}</div>
+      <div class="sub">mercado ${bxo == null ? "—" : bxo.toFixed(3)} en los mismos partidos: ${cmp(bo, bxo)}</div></div>
+    <div class="card"><h3>Muestra</h3><div class="v">${matches}</div>
+      <div class="sub">partidos jugados · ${preds.length} predicciones${matches < 100 ? " · con menos de 100 partidos aún es poco" : ""}</div></div>`;
+
+  const row = (label, g, extra = "") => `<tr${extra}><td>${label}</td><td class="num">${g.n}</td><td class="num">${g.won} de ${g.n}</td>
+    <td class="num"><b>${g.hit == null ? "—" : pct(g.hit)}</b>${g.margin == null ? "" : `<div class="sub">± ${Math.round(g.margin * 100)} pts</div>`}</td>
+    <td class="num">${pct(g.exp)}</td><td class="num ${cls(g.roi)}">${signed(g.roi)}</td></tr>`;
+  const head = (first) => `<thead><tr><th>${first}</th><th>Predicciones</th><th>Ganadas</th><th>% acierto</th><th>% esperado</th><th>Rendimiento</th></tr></thead>`;
+  $("#model-verdict").innerHTML = head("") + "<tbody>"
+    + ["yes", "maybe", "no"].map((v) => row(VERDICT[v], grp(preds.filter((r) => r.verdict === v)))).join("")
+    + row("Total", grp(preds), ' class="total"') + "</tbody>";
+  const bands = [[0, 0.25, "Menos de 25 %"], [0.25, 0.45, "25 a 45 %"], [0.45, 0.6, "45 a 60 %"], [0.6, 0.75, "60 a 75 %"], [0.75, 1.01, "75 % o más"]];
+  $("#model-calib").innerHTML = head("El motor dijo") + "<tbody>"
+    + bands.map(([lo, hi, lab]) => row(lab, grp(preds.filter((r) => r.prob_final >= lo && r.prob_final < hi)))).join("") + "</tbody>";
+}
+
+Promise.all([loadFunds(), loadFilters()]).then(loadOpps);

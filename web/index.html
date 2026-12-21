@@ -14,7 +14,10 @@
     <button data-tab="bets">Mis apuestas</button>
     <button data-tab="stats">¿Cómo voy?</button>
   </nav>
-  <label class="bankroll" title="El dinero total que destinas a apostar. Los montos sugeridos salen de aquí.">Mi fondo (MXN) <input id="bankroll" type="number" min="0" step="100"></label>
+  <div class="funds" title="Fondo inicial + ganancias y pérdidas ya resueltas. Ajusta el inicial en «¿Cómo voy?».">
+    <div class="fund"><span>Fondo práctica</span><b id="fund-sim">—</b><small id="fund-sim-sub"></small></div>
+    <div class="fund"><span>Fondo real</span><b id="fund-real">—</b><small id="fund-real-sub"></small></div>
+  </div>
 </header>
 
 <main>
@@ -97,6 +100,13 @@
   </section>
 
   <section id="stats" class="tab">
+    <form id="funds-form" class="row funds-form">
+      <label title="Con cuánto empezaste a practicar. Los montos sugeridos salen de este fondo.">Fondo inicial de práctica (MXN)
+        <input name="sim" type="number" min="0" step="100"></label>
+      <label title="Déjalo en 0 hasta que hagas la primera apuesta real.">Fondo inicial real (MXN)
+        <input name="real" type="number" min="0" step="100"></label>
+    </form>
+    <div id="fund-cards" class="cards"></div>
     <div id="stats-cards" class="cards"></div>
 
     <div class="row stats-head">
@@ -113,6 +123,25 @@
     <div class="table-wrap"><table id="by-odds" class="breakdown"></table></div>
     <h3 class="stats-h">Por liga</h3>
     <div class="table-wrap"><table id="by-league" class="breakdown"></table></div>
+    <div class="row stats-head"><h2>Efectividad del análisis técnico</h2></div>
+    <p class="muted">Todas las predicciones que hizo el motor en partidos ya jugados, las hayas simulado o no
+      (la última antes de que empezara cada partido). Mide al motor, no a tus decisiones.</p>
+    <div id="model-summary" class="cards"></div>
+    <h3 class="stats-h">Por veredicto <span class="sub">si hubieras apostado $100 a cada una, a la mejor cuota</span></h3>
+    <div class="table-wrap"><table id="model-verdict" class="breakdown"></table></div>
+    <h3 class="stats-h">Calibración <span class="sub">cuando el motor dice «X %», ¿pasa X % de las veces?</span></h3>
+    <div class="table-wrap"><table id="model-calib" class="breakdown"></table></div>
+    <details class="help">
+      <summary>Ajustes al motor por el backtest (21-dic-2026)</summary>
+      <ul>
+        <li>Probamos el modelo propio con <b>1,926 partidos históricos</b> (Premier, LaLiga y Liga MX desde 2024), prediciendo cada uno solo con lo jugado antes.</li>
+        <li><b>Quién gana (1X2)</b>: el modelo propio es menos preciso que Pinnacle y mezclarlo no mejora la precisión. Su peso baja de 15 % a <b>10 %</b>; queda como segunda opinión.</li>
+        <li><b>Goles (más/menos de 2.5)</b>: el modelo propio predice <b>peor que simplemente usar el promedio de la liga</b>. Su peso pasa a <b>0 %</b> y ya no sube el riesgo por «no coincidir».</li>
+        <li><b>Sorpresas</b>: en el histórico, lo que paga 6 o más pasa mucho menos de lo que el mercado indica (7.5 % contra 11 %). Ahora son riesgo <b>Alto</b>.</li>
+        <li><b>Recomendada</b> ahora exige cuota de <b>3.50 o menos</b>: arriba de eso las rachas perdedoras son largas y tus apuestas de cuota alta van 0 de 3.</li>
+        <li>Con las cuotas guardadas de los 30 partidos ya jugados, las 14 apuestas que el motor marcó le ganaron en promedio <b>4 %</b> al cierre de Pinnacle: la ventaja existe, pero en casas europeas. En una casa mexicana compara siempre con la «cuota mínima».</li>
+      </ul>
+    </details>
     <details class="help">
       <summary>¿Cómo leer la efectividad?</summary>
       <ul>

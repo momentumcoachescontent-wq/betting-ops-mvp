@@ -48,6 +48,9 @@ football-data.co.uk ──► GitHub Actions ──► Neon Postgres (raspy-mud-
 - **Quitar margen con el método power** en vez del multiplicativo: corrige el sesgo favorito/sorpresa.
 - **Migración 002** añade `risk_reasons`, `n_books`, `bets.clv`, `historical_matches` y `team_aliases` (todo aditivo).
 - **Migración 004** guarda en `bets` el veredicto, puntaje, probabilidad, ventaja y riesgo al momento de simular (aplicada 19-dic-2026; las apuestas anteriores se rellenaron con la predicción más reciente). El portal oculta lo ya simulado y mide efectividad por veredicto, tipo de apuesta, cuota y liga.
+- **Backtest (engine/backtest.py, 21-dic-2026)**: walk-forward del Poisson contra el cierre de Pinnacle; corre cada lunes tras cargar históricos. Resultado: W_OWN 1X2 = 10 %, W_OWN_OU = 0 (en goles el Poisson es peor que la tasa base), cuota >= 6 = riesgo ALTO; el portal solo marca «Recomendada» con cuota <= 3.5.
+- **Fondos**: el portal lleva un fondo de práctica y uno real (inicial en el navegador + ganancias resueltas de `/api/stats`). `/api/model-results` alimenta la efectividad del análisis técnico.
+- **Variables de Access** (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`) viven en el dashboard; `keep_vars: true` evita que el despliegue las pise.
 
 ## Limitaciones conocidas
 

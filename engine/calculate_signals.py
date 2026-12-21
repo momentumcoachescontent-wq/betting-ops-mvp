@@ -170,14 +170,16 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
             # nunca dejamos que el modelo propio decida solo.
             market_p = p_sharp[s] if p_sharp else (consensus[s] if consensus else None)
             comps = {"own": own[market][s] if own else None, "sharp": market_p, "external": ext_p}
-            p_final = ensemble(comps, {"own": C.W_OWN, "sharp": C.W_SHARP, "external": C.W_EXTERNAL})
+            w_own = C.W_OWN if market == "1x2" else C.W_OWN_OU
+            p_final = ensemble(comps, {"own": w_own, "sharp": C.W_SHARP, "external": C.W_EXTERNAL})
             ev = expected_value(p_final, best_odds)
             ref = p_sharp[s] if p_sharp else p_final
             level, reasons = risk_level(RiskInputs(
                 ev=ev, odds=best_odds, n_books=len(complete),
                 divergence=abs(ref - consensus[s]) if consensus else 0.0,
                 hours_to_kickoff=hours, has_own_model=own is not None,
-                own_divergence=abs(own[market][s] - market_p) if own and market_p else 0.0))
+                own_divergence=abs(own[market][s] - market_p) if own and market_p else 0.0,
+                own_applies=w_own > 0, longshot_odds=C.LONGSHOT_ODDS))
             if p_sharp is None:
                 reasons.append("sin cuota sharp (Pinnacle): se usa el consenso de casas")
                 level = "HIGH"

@@ -2,7 +2,7 @@ name: Cargar históricos (football-data.co.uk)
 on:
   push:
     branches: [main]
-    paths: ["engine/load_history.py", ".github/workflows/load-history.yml"]
+    paths: ["engine/load_history.py", "engine/backtest.py", ".github/workflows/load-history.yml"]
   schedule:
     - cron: "0 10 * * 1"   # lunes 04:00 CDMX
   workflow_dispatch:
@@ -23,3 +23,7 @@ jobs:
       - env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python engine/load_history.py --seasons ${{ inputs.seasons || '3' }}
+      - name: Backtest del modelo propio (¿cuánto peso merece?)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python engine/backtest.py
