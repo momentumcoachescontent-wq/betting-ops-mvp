@@ -89,3 +89,33 @@ def test_own_model_divergence_is_high_risk():
                                      hours_to_kickoff=10, has_own_model=True, own_divergence=0.12))
     assert lvl == "MEDIUM" or lvl == "HIGH"
     assert any("convergen" in w for w in why)
+
+
+def test_longshot_is_high_risk():
+    lvl, reasons = risk_level(RiskInputs(ev=0.04, odds=7.0, n_books=8, divergence=0.01,
+                                         hours_to_kickoff=10, has_own_model=True))
+    assert lvl == "HIGH" and any("sorpresa" in r for r in reasons)
+
+
+def test_own_model_ignored_where_it_does_not_apply():
+    base = dict(ev=0.03, odds=1.9, n_books=8, divergence=0.01, hours_to_kickoff=10)
+    lvl, reasons = risk_level(RiskInputs(**base, has_own_model=True, own_divergence=0.12, own_applies=False))
+    assert lvl == "LOW" and not any("modelo propio" in r for r in reasons)
+
+
+def test_backtest_walk_forward_and_report():
+    import random
+    from datetime import date, timedelta
+    from backtest import report, walk_forward
+    random.seed(1)
+    teams = [f"T{i}" for i in range(8)]
+    rows, d = [], date(2024, 1, 1)
+    for k in range(400):
+        h, a = random.sample(teams, 2)
+        rows.append(dict(league="L", match_date=d + timedelta(days=k), home_team=h, away_team=a,
+                         home_goals=random.randint(0, 3), away_goals=random.randint(0, 2),
+                         psc_home=2.2, psc_draw=3.3, psc_away=3.4))
+    preds = walk_forward(rows)
+    r = report(preds)
+    assert r["n"] == r["n_market"] > 100
+    assert set(r["1x2"]) >= {0.0, 0.1, 1.0} and r["ou_own"] > 0 and r["ou_base"] > 0

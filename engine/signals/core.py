@@ -97,6 +97,8 @@ class RiskInputs:
     hours_to_kickoff: float
     has_own_model: bool = False     # fase 4: modelo propio disponible
     own_divergence: float = 0.0     # |prob. propia - prob. sharp|: índice de convergencia
+    own_applies: bool = True        # False en mercados donde el modelo propio no aporta (goles)
+    longshot_odds: float = 6.0      # desde esta cuota el riesgo es ALTO
 
 
 def risk_level(r: RiskInputs) -> tuple[str, list[str]]:
@@ -107,7 +109,10 @@ def risk_level(r: RiskInputs) -> tuple[str, list[str]]:
     if r.ev > 0.15:
         points += 2
         reasons.append("EV sospechosamente alto (>15 %): posible error de cuota o noticia")
-    if r.odds >= 4.0:
+    if r.odds >= r.longshot_odds:
+        points += 4
+        reasons.append(f"sorpresa (cuota >={r.longshot_odds:g}): históricamente el mercado las paga de menos")
+    elif r.odds >= 4.0:
         points += 2
         reasons.append("cuota alta (>=4.0): mucha varianza")
     elif r.odds >= 2.8:
@@ -128,13 +133,15 @@ def risk_level(r: RiskInputs) -> tuple[str, list[str]]:
     if r.hours_to_kickoff > 72:
         points += 1
         reasons.append("faltan más de 72 h: la línea aún se mueve")
-    if r.own_divergence > 0.08:
+    if not r.own_applies:
+        pass
+    elif r.own_divergence > 0.08:
         points += 3
         reasons.append("el modelo propio y Pinnacle no convergen (>8 pts): revisa noticias")
     elif r.own_divergence > 0.04:
         points += 1
         reasons.append("el modelo propio difiere de Pinnacle (>4 pts)")
-    if not r.has_own_model:
+    if r.own_applies and not r.has_own_model:
         points += 1
         reasons.append("sin modelo propio que confirme (fase 4)")
 
