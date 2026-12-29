@@ -19,23 +19,18 @@ EXCLUDE_BOOKS = _list("EXCLUDE_BOOKS", "betfair_ex_eu,betfair_ex_uk,betfair_ex_a
 VIG_METHOD = os.environ.get("VIG_METHOD", "power")
 
 # Pesos del ensemble (se reparten si falta un componente).
-# El modelo propio empieza con poco peso: un Poisson simple aún no está calibrado contra
-# Pinnacle. Súbelo solo cuando el backtest/CLV demuestre que aporta.
-# Backtest 21-dic-2026 (1,926 partidos, walk-forward): el Poisson tiene peor log-loss que
-# Pinnacle en 1X2 (0.977 vs 0.956) y en Más/Menos de 2.5 es PEOR que la tasa base (0.702 vs 0.691).
-# Por eso: 10 % en 1X2 (segunda opinión) y 0 en goles. Ver engine/backtest.py.
-# Revisión 29-dic-2026 (19 modelos: Poisson con 4 vidas medias, con/sin Dixon-Coles, y Elo): ninguno
-# mejora a Pinnacle; mezclar 10 % es neutro (+0.0002 de log-loss, IC95 -0.0012 a +0.0014). Se queda en
-# 10 %, pero ya no puede crear una recomendación por sí solo: ver MIN_MARKET_EV.
-W_OWN = _f("W_OWN", 0.10)
+# El modelo propio (Poisson) NO entra en la probabilidad: empeora a Pinnacle. Backtest 29-dic-2026 con 27 mil
+# partidos de 6 ligas (2012-2026, walk-forward): con el peso anterior el log-loss sube 0.0008 (± 0.0003) y las
+# señales de 3 % o más rinden +0.1 % (± 3.4); sin él y con confirmación, +6.8 % (± 3.3). Tampoco sirve como
+# filtro: el CLV es igual coincida o no con Pinnacle. Se sigue calculando solo como referencia en el portal.
+W_OWN = _f("W_OWN", 0.0)
 W_OWN_OU = _f("W_OWN_OU", 0.0)
 W_SHARP = _f("W_SHARP", 0.65)
 W_EXTERNAL = _f("W_EXTERNAL", 0.2)
 
 # El mercado debe confirmar: con la probabilidad MÁS BAJA entre Pinnacle y el consenso de casas, la mejor
-# cuota todavía debe dejar esta ventaja. Al repetir las cuotas guardadas (13 a 27-dic-2026, señales de 1 %
-# o más): confirmadas +3.9 % contra el cierre justo (n=29, ±2.1); no confirmadas -0.8 % (n=42, ±3.2).
-# Muestra chica: engine/evaluate.py lo vuelve a medir cada lunes.
+# cuota todavía debe dejar esta ventaja. En 31,790 partidos (engine/backtest_prices.py, 1X2, cuota <= 3.5) las
+# confirmadas le ganan 4.0 % al cierre justo (n=4,966) y las no confirmadas 1.9 % (n=2,214).
 MIN_MARKET_EV = _f("MIN_MARKET_EV", 0.01)
 # Un «cierre» de Pinnacle capturado antes de esto ya no sirve para medir el precio.
 CLOSING_MAX_AGE_HOURS = _f("CLOSING_MAX_AGE_HOURS", 18)

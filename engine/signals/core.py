@@ -110,7 +110,7 @@ def risk_level(r: RiskInputs) -> tuple[str, list[str]]:
 
     if r.ev > 0 and r.market_ev is not None and r.market_ev < r.min_market_ev:
         points += 4
-        reasons.append("el mercado no confirma la ventaja: Pinnacle o el consenso de casas no la ven")
+        reasons.append("el mercado no confirma la ventaja: Pinnacle o el consenso de casas no la ven completa")
     if r.ev > 0.15:
         points += 2
         reasons.append("EV sospechosamente alto (>15 %): posible error de cuota o noticia")

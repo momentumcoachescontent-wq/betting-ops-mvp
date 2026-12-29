@@ -37,6 +37,7 @@ def test_edge_seen_only_by_own_model_is_not_recommended(monkeypatch):
              "c": (1.98, 3.4, 3.8), "d": (2.0, 3.3, 3.8)}
     monkeypatch.setattr(cs.poisson, "predict", lambda *a, **k: {
         "1x2": {"home": 0.75, "draw": 0.15, "away": 0.10}, "ou_2_5": {"over": 0.5, "under": 0.5}})
+    monkeypatch.setattr(cs.C, "W_OWN", 0.10)
     preds, _, _ = build_predictions(_rows(books), [], {"LaLiga": object()}, {}, NOW)
     home = next(p for p in preds if p["selection"] == "home")
     assert home["expected_value"] > 0.02
@@ -67,3 +68,15 @@ def test_replay_scores_each_pick_once_against_the_close():
     picks = [p for p in replay(rows, {}, {}) if p["group"] == "recommended"]
     assert len(picks) == 1 and picks[0]["won"] and picks[0]["clv"] > 0.10
     assert "Muestra chica" in report(picks)
+
+
+def test_price_backtest_reads_both_markets():
+    from backtest_prices import selections
+    text = ("FTHG,FTAG,PSH,PSD,PSA,PSCH,PSCD,PSCA,MaxH,MaxD,MaxA,AvgH,AvgD,AvgA,"
+            "P>2.5,P<2.5,PC>2.5,PC<2.5,Max>2.5,Max<2.5,Avg>2.5,Avg<2.5\n"
+            "2,0,2.0,3.5,4.0,1.8,3.7,4.6,2.2,3.6,4.1,2.0,3.4,3.8,1.9,1.9,1.9,1.9,2.1,1.9,1.9,1.9\n")
+    rows = list(selections(text))
+    assert len(rows) == 5
+    home, over = rows[0], rows[3]
+    assert home["pnl"] == 2.2 - 1 and home["ev"] > 0.05 and home["cautious"] < home["ev"] and home["clv"] > home["ev"]
+    assert over["pnl"] == -1.0 and abs(over["ev"] - 0.05) < 1e-9

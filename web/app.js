@@ -38,7 +38,7 @@ const RISK_RANK = { LOW: 1, MEDIUM: 2, HIGH: 3 };
 
 // Traduce los motivos técnicos del motor, del más grave al menos grave.
 const REASONS = [
-  [/no confirma/, "Solo nuestro modelo ve la ventaja; el mercado no la confirma. En las pruebas, esas no ganan."],
+  [/no confirma/, "El promedio de las casas no confirma la ventaja. En las pruebas, esas rinden la mitad."],
   [/sospechosamente/, "La ventaja es demasiado alta: suele ser un error de la casa o una noticia (lesión, alineación)."],
   [/no convergen/, "Nuestro modelo y el mercado no coinciden: revisa noticias antes."],
   [/sin cuota sharp/, "No hay precio de referencia confiable para comparar."],
