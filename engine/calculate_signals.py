@@ -220,6 +220,8 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
                 own_divergence=abs(own[market][s] - market_p) if own and market_p else 0.0,
                 own_applies=w_own > 0, longshot_odds=C.LONGSHOT_ODDS,
                 market_ev=expected_value(cautious, best_odds), min_market_ev=C.MIN_MARKET_EV))
+            # El portal lee esta cuota para la «cuota mínima» de casas que no están en la API.
+            reasons.append(f"cuota mínima según el mercado: {(1 + C.MIN_MARKET_EV) / cautious:.3f}")
             if p_sharp is None:
                 reasons.append("sin cuota sharp (Pinnacle): se usa el consenso de casas")
                 level = "HIGH"

@@ -58,7 +58,10 @@ function mainReason(o) {
 /** Cuota desde la que conviene: ventaja con nuestra probabilidad y también con la del mercado. */
 function needOdds(o) {
   const own = (1 + MIN_EDGE) / o.prob_final;
-  return o.prob_external ? Math.max(own, (1 + MIN_MARKET_EDGE) / o.prob_external) : own;
+  // El motor la calcula con la probabilidad más baja entre Pinnacle y el consenso de casas
+  const m = (o.risk_reasons || []).map((r) => /cuota mínima según el mercado: ([\d.]+)/.exec(r)).find(Boolean);
+  const market = m ? Number(m[1]) : o.prob_external ? (1 + MIN_MARKET_EDGE) / o.prob_external : 0;
+  return Math.max(own, market);
 }
 
 /** Criterio único: Recomendada / Con cautela / No apostar, con puntaje 0-100 y una frase. */

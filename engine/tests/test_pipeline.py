@@ -80,3 +80,11 @@ def test_price_backtest_reads_both_markets():
     home, over = rows[0], rows[3]
     assert home["pnl"] == 2.2 - 1 and home["ev"] > 0.05 and home["cautious"] < home["ev"] and home["clv"] > home["ev"]
     assert over["pnl"] == -1.0 and abs(over["ev"] - 0.05) < 1e-9
+
+
+def test_minimum_price_includes_the_consensus():
+    books = {"pinnacle": (2.00, 3.50, 4.00), **{b: (2.20, 3.10, 3.30) for b in "abcd"}}
+    preds, _, _ = build_predictions(_rows(books), [], {}, {}, NOW)
+    home = next(p for p in preds if p["selection"] == "home")
+    price = next(float(r.split(": ")[1]) for r in home["risk_reasons"] if r.startswith("cuota mínima según"))
+    assert home["risk_level"] == "HIGH" and price > home["best_odds"]
