@@ -99,6 +99,8 @@ class RiskInputs:
     own_divergence: float = 0.0     # |prob. propia - prob. sharp|: índice de convergencia
     own_applies: bool = True        # False en mercados donde el modelo propio no aporta (goles)
     longshot_odds: float = 6.0      # desde esta cuota el riesgo es ALTO
+    market_ev: Optional[float] = None   # EV con la prob. más baja entre Pinnacle y el consenso
+    min_market_ev: float = 0.01
 
 
 def risk_level(r: RiskInputs) -> tuple[str, list[str]]:
@@ -106,6 +108,9 @@ def risk_level(r: RiskInputs) -> tuple[str, list[str]]:
     points = 0
     reasons: list[str] = []
 
+    if r.ev > 0 and r.market_ev is not None and r.market_ev < r.min_market_ev:
+        points += 4
+        reasons.append("el mercado no confirma la ventaja: Pinnacle o el consenso de casas no la ven")
     if r.ev > 0.15:
         points += 2
         reasons.append("EV sospechosamente alto (>15 %): posible error de cuota o noticia")
@@ -136,7 +141,7 @@ def risk_level(r: RiskInputs) -> tuple[str, list[str]]:
     if not r.own_applies:
         pass
     elif r.own_divergence > 0.08:
-        points += 3
+        points += 2
         reasons.append("el modelo propio y Pinnacle no convergen (>8 pts): revisa noticias")
     elif r.own_divergence > 0.04:
         points += 1
@@ -173,5 +178,10 @@ def settle(market_type: str, selection: str, odds: float, stake: float, home: in
 
 
 def clv(odds_taken: float, closing_odds: float) -> float:
-    """Closing Line Value: +0.04 = tomaste una cuota 4 % mejor que el cierre."""
+    """CLV simple contra una cuota que aún trae margen: exagera el resultado (solo de referencia)."""
     return odds_taken / closing_odds - 1.0
+
+
+def fair_clv(odds_taken: float, closing_market: Mapping[str, float], selection: str, method: str = "power") -> float:
+    """CLV contra el cierre SIN margen: +0.03 = la cuota tomada valía 3 % más que el precio justo final."""
+    return odds_taken * remove_vig(closing_market, method)[selection] - 1.0
