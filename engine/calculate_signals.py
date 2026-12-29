@@ -19,7 +19,7 @@ import psycopg2.extras
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from signals import config as C  # noqa: E402
 from signals.core import (  # noqa: E402
-    MARKET_SELECTIONS, RiskInputs, ensemble, expected_value, kelly_fraction,
+    MARKET_SELECTIONS, RiskInputs, ensemble, expected_value, fair_clv, kelly_fraction,
     remove_vig, risk_level, settle,
 )
 from signals import poisson  # noqa: E402
@@ -83,10 +83,26 @@ WITH pending AS (
             ORDER BY o.captured_at DESC LIMIT 1)) AS close_odds
     FROM pending p
 )
-UPDATE bets b SET closing_odds = c.close_odds,
-                  clv = ROUND((c.odds_taken / c.close_odds - 1)::numeric, 4)
+UPDATE bets b SET closing_odds = c.close_odds
 FROM closing c WHERE b.bet_id = c.bet_id AND c.close_odds IS NOT NULL
 RETURNING b.bet_id
+"""
+
+# Mercado completo de la casa sharp en su última captura antes del inicio, para el CLV sin margen.
+SQL_CLOSING_MARKET = """
+SELECT b.bet_id, b.market_type, b.selection AS bet_selection, b.odds_taken::float AS odds_taken,
+       b.clv::float AS clv, o.selection, o.odds_decimal::float AS odds
+FROM bets b JOIN matches m USING (match_id)
+LEFT JOIN LATERAL (
+    SELECT s.bookmaker, s.captured_at FROM odds_snapshots s
+    WHERE s.match_id = b.match_id AND s.market_type = b.market_type
+      AND (s.is_sharp OR s.bookmaker = ANY(%(sharp)s))
+      AND s.captured_at <= m.commence_time
+      AND s.captured_at > m.commence_time - make_interval(hours => %(hours)s)
+    ORDER BY s.captured_at DESC LIMIT 1) t ON TRUE
+LEFT JOIN odds_snapshots o ON o.match_id = b.match_id AND o.market_type = b.market_type
+     AND o.bookmaker = t.bookmaker AND o.captured_at = t.captured_at
+WHERE m.commence_time <= NOW()
 """
 
 SQL_TO_SETTLE = """
@@ -114,6 +130,26 @@ def load_own_model(cur, leagues: set[str]):
         except ValueError as e:
             log.warning("sin modelo propio para %s: %s", league, e)
     return models, alias
+
+
+def fair_clv_updates(rows) -> list[tuple]:
+    """[(clv, bet_id)] de las apuestas cuyo CLV guardado no coincide con el CLV sin margen.
+
+    Sin un cierre sharp completo y reciente el CLV queda vacío: mejor sin dato que con uno engañoso.
+    """
+    bets, markets = {}, defaultdict(dict)
+    for r in rows:
+        bets[r["bet_id"]] = r
+        if r["selection"]:
+            markets[r["bet_id"]][r["selection"]] = r["odds"]
+    out = []
+    for bet_id, b in bets.items():
+        mk = markets[bet_id]
+        complete = all(s in mk for s in MARKET_SELECTIONS[b["market_type"]])
+        new = round(fair_clv(b["odds_taken"], mk, b["bet_selection"], C.VIG_METHOD), 4) if complete else None
+        if new != b["clv"]:
+            out.append((new, bet_id))
+    return out
 
 
 def is_sharp(book: str, flag: bool) -> bool:
@@ -148,7 +184,7 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
                 and b not in C.EXCLUDE_BOOKS and (not C.BET_BOOKS or b in C.BET_BOOKS)}
         consensus = None
         if soft:
-            nv = [remove_vig({s: o[s] for s in sels}, "multiplicative") for o in soft.values()]
+            nv = [remove_vig({s: o[s] for s in sels}, C.VIG_METHOD) for o in soft.values()]
             consensus = {s: mean(x[s] for x in nv) for s in sels}
 
         m = meta[match_id]
@@ -174,12 +210,18 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
             p_final = ensemble(comps, {"own": w_own, "sharp": C.W_SHARP, "external": C.W_EXTERNAL})
             ev = expected_value(p_final, best_odds)
             ref = p_sharp[s] if p_sharp else p_final
+            # Lectura prudente: la menor entre Pinnacle y el consenso. Decide si el mercado confirma
+            # la ventaja y cuánto apostar; prob_final sigue siendo la mejor estimación.
+            cautious = min(market_p, consensus[s])
             level, reasons = risk_level(RiskInputs(
                 ev=ev, odds=best_odds, n_books=len(complete),
                 divergence=abs(ref - consensus[s]) if consensus else 0.0,
                 hours_to_kickoff=hours, has_own_model=own is not None,
                 own_divergence=abs(own[market][s] - market_p) if own and market_p else 0.0,
-                own_applies=w_own > 0, longshot_odds=C.LONGSHOT_ODDS))
+                own_applies=w_own > 0, longshot_odds=C.LONGSHOT_ODDS,
+                market_ev=expected_value(cautious, best_odds), min_market_ev=C.MIN_MARKET_EV))
+            # El portal lee esta cuota para la «cuota mínima» de casas que no están en la API.
+            reasons.append(f"cuota mínima según el mercado: {(1 + C.MIN_MARKET_EV) / cautious:.3f}")
             if p_sharp is None:
                 reasons.append("sin cuota sharp (Pinnacle): se usa el consenso de casas")
                 level = "HIGH"
@@ -191,7 +233,7 @@ def build_predictions(odds_rows, external_rows, models, alias, now):
                 "expected_value": round(ev, 4), "risk_level": level,
                 # Riesgo alto: no se sugiere stake (se puede simular, pero el motor no lo recomienda)
                 "kelly_stake_pct": 0.0 if level == "HIGH" else
-                    round(kelly_fraction(p_final, best_odds, C.KELLY_FRACTION, C.KELLY_CAP), 4),
+                    round(kelly_fraction(min(p_final, cautious), best_odds, C.KELLY_FRACTION, C.KELLY_CAP), 4),
                 "risk_reasons": reasons, "n_books": len(complete),
             })
     return predictions, sharp_signals, unmatched
@@ -236,7 +278,11 @@ def run(dry_run: bool = False) -> int:
             "VALUES (%s, %s, %s, %s, %s)", sharp_signals)
 
         cur.execute(SQL_FILL_CLOSING)
-        log.info("cuotas de cierre/CLV llenadas: %d", len(cur.fetchall()))
+        log.info("cuotas de cierre llenadas: %d", len(cur.fetchall()))
+        cur.execute(SQL_CLOSING_MARKET, {"sharp": C.SHARP_BOOKS, "hours": int(C.CLOSING_MAX_AGE_HOURS)})
+        updates = fair_clv_updates(cur.fetchall())
+        psycopg2.extras.execute_batch(cur, "UPDATE bets SET clv = %s WHERE bet_id = %s", updates)
+        log.info("CLV sin margen actualizados: %d", len(updates))
 
         cur.execute(SQL_TO_SETTLE)
         settled = 0

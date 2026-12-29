@@ -72,7 +72,7 @@
           <th data-sort="stake" title="Monto según tu fondo (Kelly fraccional, máximo 2 %)">Monto sugerido</th>
           <th class="tech" data-sort="prob_historical" title="Modelo propio (Poisson con históricos)">P. modelo</th>
           <th class="tech" data-sort="prob_external" title="Probabilidad de Pinnacle sin su margen">P. mercado</th>
-          <th class="tech" data-sort="min_odds" title="Cuota mínima que debe pagar tu casa para tener al menos 3 % de ventaja">Cuota mín.</th>
+          <th class="tech" data-sort="min_odds" title="Cuota mínima que debe pagar tu casa para tener al menos 2 % de ventaja, y 1 % según el mercado">Cuota mín.</th>
           <th class="tech" data-sort="best_bookmaker">Casa (ref.)</th>
           <th></th>
         </tr></thead>
@@ -91,7 +91,7 @@
         <thead><tr>
           <th data-sort="placed_at">Fecha</th><th data-sort="match">Partido</th><th data-sort="pick">Apuesta</th>
           <th data-sort="bookmaker">Casa</th><th data-sort="odds_taken">Cuota</th>
-          <th data-sort="clv" title="Compara tu cuota con la que había al empezar el partido. Positivo = tomaste mejor precio que el mercado final; es la mejor señal de que lo estás haciendo bien.">¿Buen precio?</th>
+          <th data-sort="clv" title="Compara tu cuota con el precio justo de Pinnacle al empezar el partido, sin su margen. Positivo = tomaste mejor precio que el mercado final; es la mejor señal de que lo estás haciendo bien.">¿Buen precio?</th>
           <th data-sort="stake_mxn">Monto</th><th data-sort="status">Resultado</th><th data-sort="pnl_mxn">Ganancia</th><th data-sort="is_simulated">Tipo</th>
         </tr></thead>
         <tbody></tbody>
@@ -132,6 +132,19 @@
     <h3 class="stats-h">Calibración <span class="sub">cuando el motor dice «X %», ¿pasa X % de las veces?</span></h3>
     <div class="table-wrap"><table id="model-calib" class="breakdown"></table></div>
     <details class="help">
+      <summary>Ajustes al motor con tu historial (29-dic-2026)</summary>
+      <ul>
+        <li>Probamos las reglas con <b>31,790 partidos</b> de 6 ligas europeas (2012 a 2026), con las cuotas de decenas de casas.</li>
+        <li><b>Nuestro modelo ya no cuenta en la probabilidad</b> (antes 10 %): empeoraba a Pinnacle. Con él, las señales rendían cerca de 0 %; sin él y con la confirmación, <b>+6.8 %</b> (± 3.3). Queda solo como referencia.</li>
+        <li><b>El mercado debe confirmar</b>: además de Pinnacle, el promedio de las casas debe dejar ventaja. Las confirmadas le ganan <b>4 %</b> al cierre justo; las otras, la mitad.</li>
+        <li><b>Recomendada</b> ahora empieza en <b>2 %</b> de ventaja (antes 3 %): hay más opciones y rinden parecido.</li>
+        <li><b>Ojo con la casa</b>: esos resultados son tomando siempre la mejor cuota entre decenas de casas. En una sola (bet365), solo 1 de cada 200 selecciones tenía 2 % de ventaja. Si tu casa no llega a la «cuota mínima», no apuestes.</li>
+        <li><b>«¿Buen precio?» es más estricto</b>: antes comparaba contra una cuota que incluía el margen de la casa. Tus apuestas pasan de +3.2 % a cerca de <b>+1 %</b>.</li>
+        <li><b>Simulador</b>: pone la mejor cuota que de verdad se ofrece. Antes, 8 de 36 quedaron con una cuota que ninguna casa pagaba.</li>
+        <li><b>Fórmulas que probamos y no mejoran</b>: otras formas de quitar el margen, Dixon-Coles, darle más o menos peso a lo reciente, y Elo.</li>
+      </ul>
+    </details>
+    <details class="help">
       <summary>Ajustes al motor por el backtest (21-dic-2026)</summary>
       <ul>
         <li>Probamos el modelo propio con <b>1,926 partidos históricos</b> (Premier, LaLiga y Liga MX desde 2024), prediciendo cada uno solo con lo jugado antes.</li>
@@ -164,7 +177,7 @@
     <p id="bet-desc" class="pick-desc"></p>
     <label>1. ¿En qué casa la harías?
       <input name="bookmaker" list="mx-books" required placeholder="Simulador, Caliente, Codere, bet365…"></label>
-    <datalist id="mx-books"><option value="Simulador">Llena sola la cuota mínima que conviene</option><option>Caliente</option><option>Codere</option><option>bet365</option><option>Betano</option><option>Strendus</option><option>Playdoit</option></datalist>
+    <datalist id="mx-books"><option value="Simulador">Llena sola la mejor cuota que hay ahora</option><option>Caliente</option><option>Codere</option><option>bet365</option><option>Betano</option><option>Strendus</option><option>Playdoit</option></datalist>
     <label>2. ¿Cuánto paga esa casa? <span class="hint">(el número junto a la opción, por ejemplo 2.10)</span>
       <input name="odds_taken" type="number" step="0.01" min="1.01" required></label>
     <label>3. ¿Cuánto apostarías? (MXN)

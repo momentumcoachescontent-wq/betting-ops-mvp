@@ -4,7 +4,8 @@ const fmtDate = new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_Cit
 const mxn = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
 const pct = (v, d = 0) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(d)} %`);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const MIN_EDGE = 0.03; // ventaja mínima para "Recomendada"
+const MIN_EDGE = 0.02; // ventaja mínima para "Recomendada" (el motor además exige que el mercado la confirme)
+const MIN_MARKET_EDGE = 0.01; // ventaja mínima solo con la probabilidad del mercado (MIN_MARKET_EV del motor)
 const MAX_ODDS_YES = 3.5; // backtest 21-dic: arriba de esto las rachas son largas y el mercado sobrevalora sorpresas
 
 async function api(path, opts) {
@@ -37,6 +38,7 @@ const RISK_RANK = { LOW: 1, MEDIUM: 2, HIGH: 3 };
 
 // Traduce los motivos técnicos del motor, del más grave al menos grave.
 const REASONS = [
+  [/no confirma/, "El promedio de las casas no confirma la ventaja. En las pruebas, esas rinden la mitad."],
   [/sospechosamente/, "La ventaja es demasiado alta: suele ser un error de la casa o una noticia (lesión, alineación)."],
   [/no convergen/, "Nuestro modelo y el mercado no coinciden: revisa noticias antes."],
   [/sin cuota sharp/, "No hay precio de referencia confiable para comparar."],
@@ -51,6 +53,15 @@ function mainReason(o) {
   const rs = o.risk_reasons || [];
   for (const [re, txt] of REASONS) if (rs.some((r) => re.test(r))) return txt;
   return null;
+}
+
+/** Cuota desde la que conviene: ventaja con nuestra probabilidad y también con la del mercado. */
+function needOdds(o) {
+  const own = (1 + MIN_EDGE) / o.prob_final;
+  // El motor la calcula con la probabilidad más baja entre Pinnacle y el consenso de casas
+  const m = (o.risk_reasons || []).map((r) => /cuota mínima según el mercado: ([\d.]+)/.exec(r)).find(Boolean);
+  const market = m ? Number(m[1]) : o.prob_external ? (1 + MIN_MARKET_EDGE) / o.prob_external : 0;
+  return Math.max(own, market);
 }
 
 /** Criterio único: Recomendada / Con cautela / No apostar, con puntaje 0-100 y una frase. */
@@ -70,7 +81,7 @@ function assess(o) {
     why = `Tiene ventaja, pero solo pasa ${chance(p)} veces: habrá muchas rachas perdedoras.`;
   } else if (ev >= 0.01) {
     verdict = "maybe";
-    why = `Ventaja pequeña ($${per100} por cada $100). Mejor si tu casa paga ${((1 + MIN_EDGE) / p).toFixed(2)} o más.`;
+    why = `Ventaja pequeña ($${per100} por cada $100). Mejor si tu casa paga ${needOdds(o).toFixed(2)} o más.`;
   } else {
     verdict = "no";
     why = ev < 0
@@ -216,7 +227,7 @@ async function loadOpps() {
       pick: pickText(o),
       risk_rank: RISK_RANK[o.risk_level],
       stake: a.verdict === "yes" ? Math.round(o.kelly_stake_pct * bankroll()) : null,
-      min_odds: (1 + MIN_EDGE) / o.prob_final,
+      min_odds: needOdds(o),
     };
   }).sort((a, b) => b.score - a.score);
   renderOpps(filtered());
@@ -274,7 +285,7 @@ function openBet(o) {
 }
 function updateSummary() {
   if (!current) return;
-  const p = current.prob_final, need = (1 + MIN_EDGE) / p, fair = 1 / p;
+  const p = current.prob_final, need = needOdds(current), fair = 1 / p;
   const odds = Number(bf.odds_taken.value), stake = Number(bf.stake_mxn.value) || 0;
   let html = `<p>Estimamos que pasa <b>${chance(p)}</b> veces (${pct(p)}). Para que convenga, tu casa debe pagar <b>${need.toFixed(2)} o más</b>.</p>`;
   if (odds > 1) {
@@ -294,10 +305,11 @@ function updateSummary() {
   if (!bf.is_simulated.checked && !fundInitial(false)) html += `<p class="meh">Pon tu fondo inicial real en «¿Cómo voy?» para llevar la cuenta.</p>`;
   $("#bet-summary").innerHTML = html;
 }
-// "Simulador": práctica pura; usa la cuota mínima que conviene (ventaja de 3 %).
+// "Simulador": práctica pura; usa la mejor cuota que de verdad ofrecía una casa en ese momento.
+// (Antes ponía la cuota mínima que conviene, que a veces nadie pagaba e inflaba los resultados.)
 function applySimulator() {
   if (current && bf.bookmaker.value.trim().toLowerCase() === "simulador") {
-    bf.odds_taken.value = ((1 + MIN_EDGE) / current.prob_final).toFixed(2);
+    bf.odds_taken.value = current.best_odds.toFixed(2);
   }
 }
 bf.bookmaker.addEventListener("input", applySimulator);
@@ -341,7 +353,7 @@ function renderBets(rows) {
     <td>${esc(b.match)}${b.home_score !== null ? ` <span class="sub">(${b.home_score}-${b.away_score})</span>` : ""}</td>
     <td>${esc(b.pick)}</td><td>${esc(b.bookmaker)}</td>
     <td class="num">${b.odds_taken.toFixed(2)}</td>
-    <td class="num ${b.clv > 0 ? "pos" : b.clv < 0 ? "neg" : ""}">${b.clv == null ? "<span class='sub'>al iniciar el partido</span>" : `${b.clv > 0 ? "Sí" : "No"} (${b.clv > 0 ? "+" : ""}${pct(b.clv, 1)})`}</td>
+    <td class="num ${b.clv > 0 ? "pos" : b.clv < 0 ? "neg" : ""}">${b.clv == null ? `<span class="sub">${b.status === "pending" ? "al iniciar el partido" : "sin cierre"}</span>` : `${b.clv > 0 ? "Sí" : "No"} (${b.clv > 0 ? "+" : ""}${pct(b.clv, 1)})`}</td>
     <td class="num">${mxn.format(b.stake_mxn)}</td><td>${STATUS[b.status] ?? esc(b.status)}</td>
     <td class="num ${b.pnl_mxn > 0 ? "pos" : b.pnl_mxn < 0 ? "neg" : ""}">${b.pnl_mxn == null ? "—" : mxn.format(b.pnl_mxn)}</td>
     <td>${b.is_simulated ? "Práctica" : "Real"}</td></tr>`).join("")
@@ -367,7 +379,7 @@ async function loadStats() {
     return `
     <div class="card"><h3>${tipo}: apuestas</h3><div class="v">${r.bets}</div><div class="sub">${r.won} ganadas · ${r.lost} perdidas · ${r.pending} pendientes</div>${goal}</div>
     <div class="card"><h3>${tipo}: ganancia</h3><div class="v ${r.pnl >= 0 ? "pos" : "neg"}">${mxn.format(r.pnl)}</div><div class="sub">de ${mxn.format(r.staked)} apostados (${pct(r.yield, 1)})</div></div>
-    <div class="card"><h3>${tipo}: ¿buen precio?</h3><div class="v ${r.avg_clv > 0 ? "pos" : r.avg_clv < 0 ? "neg" : ""}">${r.avg_clv == null ? "—" : `${r.avg_clv > 0 ? "+" : ""}${pct(r.avg_clv, 1)}`}</div><div class="sub">${r.pct_clv_positive == null ? "se mide al iniciar cada partido" : `${pct(r.pct_clv_positive)} de tus apuestas con mejor precio que el cierre`}</div></div>`;
+    <div class="card"><h3>${tipo}: ¿buen precio?</h3><div class="v ${r.avg_clv > 0 ? "pos" : r.avg_clv < 0 ? "neg" : ""}">${r.avg_clv == null ? "—" : `${r.avg_clv > 0 ? "+" : ""}${pct(r.avg_clv, 1)}`}</div><div class="sub">${r.pct_clv_positive == null ? "se mide al iniciar cada partido" : `${pct(r.pct_clv_positive)} de tus apuestas con mejor precio que el cierre justo`}</div></div>`;
   }).join("");
   renderEffectiveness();
 }
@@ -434,7 +446,7 @@ function breakdown(table, bets, keyFn, order) {
     <td class="num ${cls(s.clv)}">${signed(s.clv)}</td></tr>`;
   table.innerHTML = `<thead><tr><th></th><th>Apuestas</th><th>Ganadas</th><th title="Ganadas ÷ resueltas, con su margen por suerte">% acierto</th>
     <th title="Probabilidad promedio que daba el motor">% esperado</th><th>Cuota prom.</th><th>Ganancia</th>
-    <th title="Ganancia ÷ dinero apostado">Rendimiento</th><th title="Tu cuota contra la del cierre (CLV)">Buen precio</th></tr></thead><tbody>`
+    <th title="Ganancia ÷ dinero apostado">Rendimiento</th><th title="Tu cuota contra el precio justo al cierre, sin el margen de la casa (CLV)">Buen precio</th></tr></thead><tbody>`
     + (keys.length ? keys.map((k) => row(k, summarize(groups.get(k)))).join("") + (keys.length > 1 ? row("Total", summarize(bets), ' class="total"') : "")
       : `<tr><td colspan="9" class="muted">Sin apuestas.</td></tr>`)
     + "</tbody>";

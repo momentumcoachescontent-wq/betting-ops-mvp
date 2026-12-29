@@ -1,7 +1,7 @@
 import math
 from datetime import date, timedelta
 import pytest
-from signals.core import (RiskInputs, clv, ensemble, expected_value, kelly_fraction, overround,
+from signals.core import (RiskInputs, clv, ensemble, expected_value, fair_clv, kelly_fraction, overround,
                           remove_vig, risk_level, selection_won, settle)
 from signals import poisson
 from load_history import parse_date, seasons
@@ -89,6 +89,23 @@ def test_own_model_divergence_is_high_risk():
                                      hours_to_kickoff=10, has_own_model=True, own_divergence=0.12))
     assert lvl == "MEDIUM" or lvl == "HIGH"
     assert any("convergen" in w for w in why)
+
+
+def test_fair_clv_removes_the_margin():
+    closing = {"over": 1.90, "under": 1.90}          # justo = 2.00
+    assert math.isclose(clv(1.95, 1.90), 0.0263, abs_tol=1e-3)
+    assert math.isclose(fair_clv(1.95, closing, "over"), -0.025, abs_tol=1e-9)
+
+
+def test_market_must_confirm_the_edge():
+    base = dict(ev=0.04, odds=1.9, n_books=8, divergence=0.01, hours_to_kickoff=10, has_own_model=True)
+    no, why = risk_level(RiskInputs(**base, market_ev=0.004))
+    yes, _ = risk_level(RiskInputs(**base, market_ev=0.012))
+    assert no == "HIGH" and any("no confirma" in w for w in why)
+    assert yes == "LOW"
+    # sin ventaja no hay nada que confirmar
+    _, why = risk_level(RiskInputs(**{**base, "ev": -0.02}, market_ev=-0.03))
+    assert not any("no confirma" in w for w in why)
 
 
 def test_longshot_is_high_risk():
